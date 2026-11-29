@@ -652,52 +652,36 @@ export default function AdminDashboard() {
                 subtitle="Select any actionable issue below to inspect affected records, or click the chart icon for breakdown."
                 onChartClick={() => handleOpenChart("ATTENTION", "Attention Requirements", "Total Attention", summary.attention.profileIncomplete + summary.attention.internshipNotSecured + summary.attention.documentsPending + summary.attention.diaryPending + summary.attention.internshipDetailsPending, "Breakdown of all actionable bottlenecks.")}
               >
-                <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {attentionItems.map((item) => {
                     const isSelected = activeSelection?.sectionId === "students-requiring-attention" && activeSelection?.categoryKey === item.key;
                     return (
-                      <div
+                      <InteractiveSummaryCard
                         key={item.key}
-                        className={`dashboard-interactive-btn flex items-center justify-between gap-4 py-3.5 px-3 rounded-xl transition-all ${
-                          isSelected ? "ring-2 ring-blue-600 border-blue-500 bg-blue-50/90 shadow-sm dark:bg-blue-950/40" : "hover:bg-slate-50/80 dark:hover:bg-slate-800/60"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          role="button"
-                          aria-pressed={isSelected}
-                          onClick={() =>
-                            handleSelectCategory({
-                              sectionId: "students-requiring-attention",
-                              categoryKey: item.key,
-                              label: item.label,
-                              count: item.count,
-                              params: item.params,
-                            })
-                          }
-                          className="dashboard-item-btn flex flex-1 items-center justify-between text-left"
-                        >
-                          <span className="font-medium text-slate-800 dark:text-slate-200">{item.label}</span>
-                          <div className="flex items-center gap-2">
-                            {isSelected && <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">● Selected</span>}
-                            <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-                              {item.count}
-                            </span>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`View ${item.label} pie chart`}
-                          title={`View ${item.label} pie chart`}
-                          onClick={() => handleOpenChart(item.key, item.label, item.label, item.count, `${item.label} distribution breakdown.`)}
-                          className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
-                        >
-                          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-                            <path d="M22 12A10 10 0 0 0 12 2v10z" />
-                          </svg>
-                        </button>
-                      </div>
+                        label={item.label}
+                        value={item.count}
+                        subtitle={item.count === 1 ? "1 student needs action" : `${item.count} students need action`}
+                        tone={item.count > 0 ? "amber" : "slate"}
+                        isSelected={isSelected}
+                        onClick={() =>
+                          handleSelectCategory({
+                            sectionId: "students-requiring-attention",
+                            categoryKey: item.key,
+                            label: item.label,
+                            count: item.count,
+                            params: item.params,
+                          })
+                        }
+                        onChartClick={() =>
+                          handleOpenChart(
+                            item.key,
+                            item.label,
+                            item.label,
+                            item.count,
+                            `${item.label} distribution breakdown.`
+                          )
+                        }
+                      />
                     );
                   })}
                 </div>
