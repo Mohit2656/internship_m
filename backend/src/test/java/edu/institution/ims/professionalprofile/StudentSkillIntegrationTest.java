@@ -214,7 +214,7 @@ class StudentSkillIntegrationTest {
     void skillWorkflowDoesNotOverwriteInstitutionalStudentProfile() throws Exception {
         String suffix = studentA.getId().toString();
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("studentName", "Institutional Name"); request.put("branch", "COMPUTER_ENGINEERING");
+        request.put("studentName", "Institutional Name"); request.put("branch", "COMPUTER_ENGINEERING_A");
         request.put("uid", "UID-" + suffix); request.put("rollNumber", "ROLL-" + suffix);
         request.put("permanentAddress", "Permanent Address"); request.put("currentAddress", "Current Address");
         request.put("personalEmail", "personal" + suffix + "@example.com"); request.put("instituteEmail", studentA.getEmail());

@@ -10,7 +10,7 @@ export default function InternshipDetailsPage() {
     <ProtectedRoute role="STUDENT">
       <AppFrame>
         <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
-          <BackButton fallbackHref="/student/dashboard" fallbackLabel="Back to Dashboard" />
+          <BackButton fallbackHref="/student/internship" fallbackLabel="Back to Internships" />
 
           <div className="mt-5">
             <p className="text-sm font-semibold text-blue-700">Internship registration</p>

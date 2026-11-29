@@ -1,9 +1,11 @@
 package edu.institution.ims.opportunity;
 
+import edu.institution.ims.internship.InternshipLifecycle;
 import edu.institution.ims.professionalprofile.*;
 import edu.institution.ims.security.UserPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -15,18 +17,42 @@ public class SkillGapService {
     private final OpportunityMatchService matching;
     private final StudentProfessionalProfileRepository profiles;
     private final StudentSkillRepository skills;
+    private final StudentResumeRepository resumes;
+    private final ResumeAnalysisRepository resumeAnalyses;
+    private final ResumeCorrectionService corrections;
+    private final SkillNormalizer normalizer;
+    private final Clock clock;
 
     public SkillGapService(OpportunityRepository opportunities, OpportunityMatchService matching,
-            StudentProfessionalProfileRepository profiles, StudentSkillRepository skills) {
-        this.opportunities = opportunities; this.matching = matching; this.profiles = profiles; this.skills = skills;
+            StudentProfessionalProfileRepository profiles, StudentSkillRepository skills,
+            StudentResumeRepository resumes, ResumeAnalysisRepository resumeAnalyses,
+            ResumeCorrectionService corrections, SkillNormalizer normalizer, Clock clock) {
+        this.opportunities = opportunities;
+        this.matching = matching;
+        this.profiles = profiles;
+        this.skills = skills;
+        this.resumes = resumes;
+        this.resumeAnalyses = resumeAnalyses;
+        this.corrections = corrections;
+        this.normalizer = normalizer;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public StudentSkillGapResponse analyze(UserPrincipal principal) {
         StudentProfessionalProfile profile = profiles.findByStudentId(principal.id()).orElse(null);
-        if (profile == null || skills.findAllByProfessionalProfileIdAndActiveTrueOrderByDisplayNameAsc(profile.getId()).isEmpty())
+        boolean hasStoredSkills = profile != null
+                && !skills.findAllByProfessionalProfileIdAndActiveTrueOrderByDisplayNameAsc(profile.getId()).isEmpty();
+        boolean hasResumeSkills = profile != null && resumes.findByProfessionalProfileIdAndActiveTrue(profile.getId())
+                .filter(r -> r.getParsingStatus() == ResumeParsingStatus.PARSED)
+                .flatMap(r -> resumeAnalyses.findByResumeId(r.getId()))
+                .filter(a -> a.getStatus() == ResumeParsingStatus.PARSED)
+                .map(corrections::effectiveValues)
+                .map(v -> !v.skills().isEmpty())
+                .orElse(false);
+        if (profile == null || (!hasStoredSkills && !hasResumeSkills))
             return new StudentSkillGapResponse("INCOMPLETE_PROFILE", INCOMPLETE, 0, List.of(), List.of(), List.of());
-        List<Opportunity> current = opportunities.findAllCurrentlyAvailable(OpportunityStatus.PUBLISHED, LocalDate.now());
+        List<Opportunity> current = opportunities.findAllCurrentlyAvailable(OpportunityStatus.PUBLISHED, InternshipLifecycle.today(clock));
         Map<Long, StudentOpportunityMatchResponse> results = matching.matchForStudentAcrossOpportunities(principal, current);
         if (results.values().stream().anyMatch(value -> !"AVAILABLE".equals(value.semanticStatus())))
             return new StudentSkillGapResponse("UNAVAILABLE", UNAVAILABLE, current.size(), List.of(), List.of(), List.of());
@@ -56,7 +82,7 @@ public class SkillGapService {
         return new StudentSkillGapResponse("AVAILABLE", null, current.size(), gapValues, strengthValues, relatedValues);
     }
 
-    private static void collect(OpportunityMatchResult.SkillMatch match, boolean required, Map<String, GapCount> gaps,
+    private void collect(OpportunityMatchResult.SkillMatch match, boolean required, Map<String, GapCount> gaps,
             Map<String, StrengthCount> strengths, Map<String, RelatedCount> related, Set<String> exactSeen, Set<String> relatedSeen) {
         if ("MISSING".equals(match.matchType())) {
             String key = normalize(match.opportunitySkill()); GapCount count = gaps.computeIfAbsent(key, ignored -> new GapCount(match.opportunitySkill()));
@@ -70,7 +96,13 @@ public class SkillGapService {
         }
     }
 
-    private static String normalize(String value) { return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT); }
+    private String normalize(String value) {
+        try {
+            return normalizer.normalize(value).normalizedName();
+        } catch (ResumeException ignored) {
+            return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        }
+    }
     private static final class GapCount { final String display; int required; int preferred; GapCount(String display) { this.display = display; } }
     private static final class StrengthCount { final String display; int count; StrengthCount(String display) { this.display = display; } }
     private static final class RelatedCount { final String studentSkill; final String opportunitySkill; int count;

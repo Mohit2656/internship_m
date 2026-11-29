@@ -33,6 +33,9 @@ public class AttendanceExceptionService {
     @Autowired(required = false)
     private edu.institution.ims.notification.MentorNotificationService mentorNotifications;
 
+    @Autowired(required = false)
+    private edu.institution.ims.notification.NotificationService studentNotifications;
+
     public AttendanceExceptionService(AttendanceDailyExceptionRepository exceptions,
                                      InternshipDetailsRepository internships,
                                      AttendanceRepository attendance,
@@ -63,7 +66,7 @@ public class AttendanceExceptionService {
         }
 
         // Prevent ordinary students from retroactively changing finalized attendance to HOLIDAY without authorized correction
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = edu.institution.ims.internship.InternshipLifecycle.today(clock);
         var existingAttendance = attendance.findAllByStudentIdAndInternshipIdAndAttendanceDateOrderByActiveSlotAscIdAsc(
                 studentId, internship.getId(), date);
         for (AttendanceRecord record : existingAttendance) {
@@ -77,16 +80,24 @@ public class AttendanceExceptionService {
             }
         }
 
-        // Prevent duplicate requests for the same internship/date
-        if (exceptions.existsByInternshipIdAndExceptionDateAndExceptionType(internship.getId(), date, AttendanceExceptionType.COMPANY_HOLIDAY)) {
-            throw new AttendanceException(HttpStatus.CONFLICT, "DUPLICATE_EXCEPTION_REQUEST",
-                    "A holiday exception request already exists for this internship and date.");
-        }
-
+        // Prevent duplicate active or approved requests, while allowing re-submission after rejection
+        Optional<AttendanceDailyException> existingHoliday = exceptions.findByInternshipIdAndExceptionDateAndExceptionType(
+                internship.getId(), date, AttendanceExceptionType.COMPANY_HOLIDAY);
+        AttendanceDailyException entity;
         User student = users.findById(studentId).orElseThrow();
-        AttendanceDailyException entity = new AttendanceDailyException(
-                internship, student, date, AttendanceExceptionType.COMPANY_HOLIDAY, reason.trim(), AttendanceExceptionStatus.PENDING);
-        entity = exceptions.saveAndFlush(entity);
+        if (existingHoliday.isPresent()) {
+            AttendanceDailyException current = existingHoliday.get();
+            if (current.getStatus() == AttendanceExceptionStatus.PENDING || current.getStatus() == AttendanceExceptionStatus.APPROVED) {
+                throw new AttendanceException(HttpStatus.CONFLICT, "DUPLICATE_EXCEPTION_REQUEST",
+                        "A holiday exception request already exists for this internship and date.");
+            }
+            current.resetToPending(reason.trim());
+            entity = exceptions.saveAndFlush(current);
+        } else {
+            entity = new AttendanceDailyException(
+                    internship, student, date, AttendanceExceptionType.COMPANY_HOLIDAY, reason.trim(), AttendanceExceptionStatus.PENDING);
+            entity = exceptions.saveAndFlush(entity);
+        }
 
         audit(entity.getId(), "REQUESTED", studentId, null, "PENDING", "Student submitted company holiday request");
 
@@ -135,6 +146,10 @@ public class AttendanceExceptionService {
     public AttendanceExceptionResponse review(Long reviewerUserId, Long exceptionId, AttendanceExceptionStatus newStatus, String remarks) {
         AttendanceDailyException entity = exceptions.findById(exceptionId)
                 .orElseThrow(() -> new AttendanceException(HttpStatus.NOT_FOUND, "EXCEPTION_NOT_FOUND", "Attendance exception record not found."));
+        if (entity.getStatus() != AttendanceExceptionStatus.PENDING) {
+            throw new AttendanceException(HttpStatus.CONFLICT, "EXCEPTION_ALREADY_REVIEWED",
+                    "This attendance exception request has already been reviewed.");
+        }
 
         User reviewer = users.findById(reviewerUserId)
                 .orElseThrow(() -> new AttendanceException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "Reviewer user not found."));
@@ -143,20 +158,38 @@ public class AttendanceExceptionService {
         entity.review(reviewer, newStatus, remarks != null ? remarks.trim() : null);
         exceptions.saveAndFlush(entity);
 
-        // If an approved holiday exception was approved, purge any auto-absence records on that date
+        // If an approved holiday exception was approved, purge auto-absence and pending attendance records on that date
         if (newStatus == AttendanceExceptionStatus.APPROVED && entity.getExceptionType() == AttendanceExceptionType.COMPANY_HOLIDAY) {
-            var autoAbsents = attendance.findAllByStudentIdAndInternshipIdAndAttendanceDateOrderByActiveSlotAscIdAsc(
+            var existingOnHoliday = attendance.findAllByStudentIdAndInternshipIdAndAttendanceDateOrderByActiveSlotAscIdAsc(
                     entity.getStudent().getId(), entity.getInternship().getId(), entity.getExceptionDate());
-            for (AttendanceRecord rec : autoAbsents) {
-                if (rec.isAutomaticAbsent()) {
+            for (AttendanceRecord rec : existingOnHoliday) {
+                if (rec.isAutomaticAbsent() || rec.getAttendanceResult() == AttendanceResult.PENDING_MENTOR_REVIEW) {
                     attendance.delete(rec);
-                    log.info("Purged auto-absence record on approved holiday date {} for internship {}",
+                    log.info("Purged attendance record on approved holiday date {} for internship {}",
                             entity.getExceptionDate(), entity.getInternship().getId());
                 }
             }
         }
 
         audit(entity.getId(), "REVIEWED", reviewerUserId, oldStatus, newStatus.name(), remarks);
+        if (studentNotifications != null && entity.getExceptionType() == AttendanceExceptionType.COMPANY_HOLIDAY
+                && (newStatus == AttendanceExceptionStatus.APPROVED || newStatus == AttendanceExceptionStatus.REJECTED)) {
+            boolean approved = newStatus == AttendanceExceptionStatus.APPROVED;
+            String title = approved ? "Company holiday approved" : "Company holiday rejected";
+            String msg = approved
+                    ? "Your company holiday request for " + entity.getExceptionDate() + " was approved."
+                    : "Your company holiday request for " + entity.getExceptionDate() + " was rejected.";
+            studentNotifications.create(
+                    entity.getStudent().getId(),
+                    "holiday-review:" + entity.getId() + ":" + newStatus.name() + ":" + java.time.Instant.now(clock).toEpochMilli(),
+                    approved ? "COMPANY_HOLIDAY_APPROVED" : "COMPANY_HOLIDAY_REJECTED",
+                    title,
+                    msg,
+                    approved ? null : (remarks != null && !remarks.isBlank() ? remarks.trim() : null),
+                    null,
+                    "/student/attendance?internshipId=" + entity.getInternship().getId(),
+                    java.time.Instant.now(clock));
+        }
         return AttendanceExceptionResponse.from(entity);
     }
 

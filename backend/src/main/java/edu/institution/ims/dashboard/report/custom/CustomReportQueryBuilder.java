@@ -64,7 +64,7 @@ public class CustomReportQueryBuilder {
 
         // Base where condition
         if (isInternshipScope) {
-            whereClause.append("where u.role = 'STUDENT' and u.active = true");
+            whereClause.append("where u.role = 'STUDENT' and u.active = true and i.deleted_at is null");
         } else {
             whereClause.append("where u.role = 'STUDENT' and u.active = true");
         }
@@ -373,11 +373,11 @@ public class CustomReportQueryBuilder {
                 left join (
                     select student_user_id, internship_id,
                            count(distinct case when submission_type <> 'AUTO_ABSENT' then attendance_date end) as submitted_days,
-                           count(distinct case when attendance_result = 'PRESENT' then attendance_date end) as present_days,
-                           count(distinct case when attendance_result = 'ABSENT' then attendance_date end) as absent_days,
-                           count(distinct case when attendance_result in ('PRESENT', 'ABSENT') then attendance_date end) as total_days,
-                           round(count(distinct case when attendance_result = 'PRESENT' then attendance_date end) * 100.0 / nullif(count(distinct case when attendance_result in ('PRESENT', 'ABSENT') then attendance_date end), 0), 1) as attendance_percentage,
-                           count(distinct case when submitted_late = true then attendance_date end) as late_submissions
+                           count(case when attendance_result = 'PRESENT' then 1 end) as present_days,
+                           count(case when attendance_result = 'ABSENT' then 1 end) as absent_days,
+                           count(case when attendance_result in ('PRESENT', 'ABSENT') then 1 end) as total_days,
+                           round(count(case when attendance_result = 'PRESENT' then 1 end) * 100.0 / nullif(count(case when attendance_result in ('PRESENT', 'ABSENT') then 1 end), 0), 1) as attendance_percentage,
+                           count(case when submitted_late = true then 1 end) as late_submissions
                     from attendance_records
                     where deleted_at is null
                     group by student_user_id, internship_id
@@ -413,20 +413,20 @@ public class CustomReportQueryBuilder {
                 left join users mu on mu.id = a.mentor_user_id
                 left join mentor_profiles mp on mp.user_id = a.mentor_user_id
                 left join internship_onboarding o on o.student_user_id = u.id and o.internship_number = 1
-                left join internship_details i on i.onboarding_id = o.id
+                left join internship_details i on i.onboarding_id = o.id and i.deleted_at is null
                 left join internship_locations loc on loc.internship_id = i.id
                 left join (
-                    select student_user_id,
+                    select student_user_id, internship_id,
                            count(distinct case when submission_type <> 'AUTO_ABSENT' then attendance_date end) as submitted_days,
-                           count(distinct case when attendance_result = 'PRESENT' then attendance_date end) as present_days,
-                           count(distinct case when attendance_result = 'ABSENT' then attendance_date end) as absent_days,
-                           count(distinct case when attendance_result in ('PRESENT', 'ABSENT') then attendance_date end) as total_days,
-                           round(count(distinct case when attendance_result = 'PRESENT' then attendance_date end) * 100.0 / nullif(count(distinct case when attendance_result in ('PRESENT', 'ABSENT') then attendance_date end), 0), 1) as attendance_percentage,
-                           count(distinct case when submitted_late = true then attendance_date end) as late_submissions
+                           count(case when attendance_result = 'PRESENT' then 1 end) as present_days,
+                           count(case when attendance_result = 'ABSENT' then 1 end) as absent_days,
+                           count(case when attendance_result in ('PRESENT', 'ABSENT') then 1 end) as total_days,
+                           round(count(case when attendance_result = 'PRESENT' then 1 end) * 100.0 / nullif(count(case when attendance_result in ('PRESENT', 'ABSENT') then 1 end), 0), 1) as attendance_percentage,
+                           count(case when submitted_late = true then 1 end) as late_submissions
                     from attendance_records
                     where deleted_at is null
-                    group by student_user_id
-                ) att on att.student_user_id = u.id
+                    group by student_user_id, internship_id
+                ) att on att.student_user_id = u.id and att.internship_id = i.id
                 left join (
                     select onboarding_id, count(*) as docs_count
                     from internship_documents

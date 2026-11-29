@@ -22,22 +22,29 @@ test("profile completion is 0% when student profile and professional profile are
   assert.equal(result.remainingPercentage, 100);
   assert.equal(result.isComplete, false);
   assert.ok(result.nextAction);
-  assert.equal(result.nextAction.href, "/student/settings?tab=profile&edit=true");
+  assert.equal(result.nextAction.href, "/student/settings?tab=profile&edit=true&panel=personal");
 });
 
-test("does not penalize student for internship details when not yet applicable (pre-commencement)", () => {
+test("does not penalize student for internship details when not yet applicable (NOT_SECURED / pre-diary)", () => {
   const completePersonal = {
+    studentName: "Aarav Mehta",
+    branch: "COMPUTER_ENGINEERING_A",
     personalEmail: "student@example.com",
     phoneNumber: "9876543210",
     bloodGroup: "O+",
     rollNumber: "42",
+    instituteEmail: "aarav@college.edu",
     academicYear: "2026-2027",
     semester: 6,
     permanentAddress: "123 Main St",
     guardianName: "Parent",
     guardianContact: "9876543211",
     emergencyContact: "9876543212",
-    maskedAadhaar: "XXXX-XXXX-1234",
+    internshipCoordinatorName: "Prof. One",
+    internshipCoordinatorContact: "9876543213",
+    cdcCoordinatorName: "Prof. Two",
+    cdcCoordinatorContact: "9876543214",
+    maskedAadhaar: "XXXX XXXX 1234",
   };
   const completeProfessional = {
     headline: "Full Stack Developer",
@@ -46,20 +53,33 @@ test("does not penalize student for internship details when not yet applicable (
     skillsUpdatedAt: "2026-11-01T10:00:00Z",
   };
 
-  const result = calculateProfileCompletion({
+  for (const workflowStatus of ["NOT_SECURED", "DOCUMENTS_PENDING", "PRE_COMMENCEMENT"]) {
+    const result = calculateProfileCompletion({
+      profile: completePersonal,
+      professionalProfile: completeProfessional,
+      skillsCount: 3,
+      onboarding: { workflowStatus },
+      details: null,
+    });
+
+    assert.equal(result.percentage, 100);
+    assert.equal(result.remainingPercentage, 0);
+    assert.equal(result.isComplete, true);
+    assert.equal(result.nextAction, null);
+    const internshipSection = result.sections.find(s => s.id === "internship");
+    assert.equal(internshipSection.applicable, false);
+  }
+
+  const diaryIssuedResult = calculateProfileCompletion({
     profile: completePersonal,
     professionalProfile: completeProfessional,
     skillsCount: 3,
-    onboarding: { workflowStatus: "PRE_COMMENCEMENT" },
+    onboarding: { workflowStatus: "DIARY_ISSUED" },
     details: null,
   });
-
-  assert.equal(result.percentage, 100);
-  assert.equal(result.remainingPercentage, 0);
-  assert.equal(result.isComplete, true);
-  assert.equal(result.nextAction, null);
-  const internshipSection = result.sections.find(s => s.id === "internship");
-  assert.equal(internshipSection.applicable, false);
+  assert.equal(diaryIssuedResult.percentage, 70);
+  assert.equal(diaryIssuedResult.isComplete, false);
+  assert.equal(diaryIssuedResult.sections.find(s => s.id === "internship").applicable, true);
 });
 
 test("calculates accurate percentage and lists missing fields when partially complete", () => {
@@ -73,7 +93,7 @@ test("calculates accurate percentage and lists missing fields when partially com
   const result = calculateProfileCompletion({
     profile: partialPersonal,
     professionalProfile: null,
-    onboarding: { workflowStatus: "PRE_COMMENCEMENT" },
+    onboarding: { workflowStatus: "NOT_SECURED" },
   });
 
   assert.ok(result.percentage > 0 && result.percentage < 100);

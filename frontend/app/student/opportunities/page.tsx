@@ -11,6 +11,9 @@ import { api, ApiError } from "@/lib/api";
 import { useActionGuard } from "@/lib/action-guard";
 import { formatOpportunityDate, formatOpportunityStipend, OpportunityMode, StudentOpportunityPage } from "@/lib/opportunities";
 
+const modeLabel = (m: OpportunityMode | string | null | undefined) =>
+  m === "ONSITE" ? "Onsite" : m === "HYBRID" ? "Hybrid" : m === "REMOTE" ? "Remote" : m || "Internship";
+
 function OpportunitiesContent() {
   const [result, setResult] = useState<StudentOpportunityPage | null>(null);
   const [searchDraft, setSearchDraft] = useState("");
@@ -69,7 +72,7 @@ function OpportunitiesContent() {
           <article key={opportunity.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm font-bold text-blue-700">{opportunity.companyName}</p>
             <h2 className="mt-2 text-xl font-bold text-slate-950">{opportunity.title}</h2>
-            <p className="mt-3 text-sm text-slate-600">{opportunity.mode || "Internship"} · {opportunity.location || "Location not specified"}</p>
+            <p className="mt-3 text-sm text-slate-600">{modeLabel(opportunity.mode)} · {opportunity.location || "Location not specified"}</p>
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm">
               <div>
                 <p className="text-xs text-slate-500">Stipend</p>
@@ -110,5 +113,5 @@ function OpportunitiesContent() {
 }
 
 export default function StudentOpportunitiesPage() {
-  return <ProtectedRoute role="STUDENT"><AppFrame><StudentCompletionGate mode="all" sectionTitle="Internship Opportunities"><OpportunitiesContent /></StudentCompletionGate></AppFrame></ProtectedRoute>;
+  return <ProtectedRoute role="STUDENT"><AppFrame><StudentCompletionGate mode="core" sectionTitle="Internship Opportunities"><OpportunitiesContent /></StudentCompletionGate></AppFrame></ProtectedRoute>;
 }

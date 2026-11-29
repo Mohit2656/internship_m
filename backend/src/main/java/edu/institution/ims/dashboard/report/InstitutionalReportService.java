@@ -489,7 +489,7 @@ public class InstitutionalReportService {
                         + " join attendance_records ar on ar.student_user_id=s.sid and ar.internship_id=s.internshipId and ar.deleted_at is null left join attendance_evidence e on e.attendance_id=ar.id where 1=1"
                         + window;
             case "ATTENDANCE_SUMMARY" ->
-                "select s.sid as studentId,s.uid,s.studentName,s.branch,s.mentorName,s.company,s.workflow,count(ar.id) as total,sum(case when ar.attendance_result='PRESENT' then 1 else 0 end) as present,sum(case when ar.attendance_result='ABSENT' then 1 else 0 end) as absent,sum(case when ar.liveness_outcome='VERIFIED' then 1 else 0 end) as verified,sum(case when ar.liveness_outcome='FAILED' then 1 else 0 end) as unverified,sum(case when ar.liveness_outcome='NOT_PERFORMED' then 1 else 0 end) as notPerformed,sum(case when ar.liveness_outcome='HISTORICAL' then 1 else 0 end) as historical,cast(100.0*sum(case when ar.attendance_result='PRESENT' then 1 else 0 end)/nullif(count(ar.id),0) as decimal(12,4)) as percentage from "
+                "select s.sid as studentId,s.uid,s.studentName,s.branch,s.mentorName,s.company,s.workflow,sum(case when ar.attendance_result in ('PRESENT','ABSENT') then 1 else 0 end) as total,sum(case when ar.attendance_result='PRESENT' then 1 else 0 end) as present,sum(case when ar.attendance_result='ABSENT' then 1 else 0 end) as absent,sum(case when ar.liveness_outcome='VERIFIED' then 1 else 0 end) as verified,sum(case when ar.liveness_outcome='FAILED' then 1 else 0 end) as unverified,sum(case when ar.liveness_outcome='NOT_PERFORMED' then 1 else 0 end) as notPerformed,sum(case when ar.liveness_outcome='HISTORICAL' then 1 else 0 end) as historical,cast(100.0*sum(case when ar.attendance_result='PRESENT' then 1 else 0 end)/nullif(sum(case when ar.attendance_result in ('PRESENT','ABSENT') then 1 else 0 end),0) as decimal(12,4)) as percentage from "
                         + base + " left join " + summaryAttendance
                         + " on ar.student_user_id=s.sid and ar.internship_id=s.internshipId"
                         + " group by s.sid,s.uid,s.studentName,s.branch,s.mentorName,s.company,s.workflow";
@@ -987,9 +987,9 @@ public class InstitutionalReportService {
                 "count(distinct case when completionStatus = 'COMPLETED' then sid end) as completed, " +
                 "count(distinct case when completionStatus = 'COMPLETION_PENDING' or (endDate < :today and (completionStatus is null or completionStatus != 'COMPLETED')) then sid end) as pending, "
                 +
-                "count(distinct case when startDate <= :today and (endDate is null or endDate >= :today) and workflow = 'INTERNSHIP_DETAILS_COMPLETE' and (completionStatus is null or completionStatus not in ('COMPLETED', 'COMPLETION_PENDING')) then sid end) as ongoing, "
+                "count(distinct case when startDate <= :today and (endDate is null or endDate >= :today) and workflow = 'INTERNSHIP_DETAILS_COMPLETE' and (completionStatus is null or completionStatus not in ('COMPLETED', 'COMPLETION_PENDING', 'TERMINATED_EARLY')) then sid end) as ongoing, "
                 +
-                "count(distinct case when startDate > :today or startDate is null or workflow in ('NOT_SECURED', 'INTERNSHIP_REQUEST_RAISED', 'DOCUMENTS_SUBMITTED') then sid end) as not_started, "
+                "count(distinct case when startDate > :today or startDate is null or workflow in ('NOT_SECURED', 'INTERNSHIP_SECURED', 'DOCUMENTS_PENDING', 'DOCUMENTS_COMPLETE', 'DIARY_ISSUED') then sid end) as not_started, "
                 +
                 "count(distinct sid) as total " +
                 "from " + base + " group by coalesce(source, 'UNRECORDED')";
@@ -1157,12 +1157,12 @@ public class InstitutionalReportService {
         String base = "(" + q.baseSql() + ") b";
         // 1. Active interns query
         String activeInternsSql = "select b.sid, b.uid, b.studentName, b.company, coalesce(b.source, 'UNRECORDED') as source, "
-                + "count(distinct ar.attendance_date) as total_attendance, "
-                + "count(distinct case when ar.attendance_result = 'PRESENT' then ar.attendance_date end) as present_attendance "
+                + "sum(case when ar.attendance_result in ('PRESENT', 'ABSENT') then 1 else 0 end) as total_attendance, "
+                + "sum(case when ar.attendance_result = 'PRESENT' then 1 else 0 end) as present_attendance "
                 + "from " + base
                 + " left join attendance_records ar on ar.student_user_id = b.sid and ar.internship_id = b.internshipId and ar.deleted_at is null "
                 +
-                "where b.startDate <= :today and (b.endDate is null or b.endDate >= :today) and (b.completionStatus is null or b.completionStatus != 'COMPLETED') and b.workflow = 'INTERNSHIP_DETAILS_COMPLETE' "
+                "where b.startDate <= :today and (b.endDate is null or b.endDate >= :today) and (b.completionStatus is null or b.completionStatus not in ('COMPLETED', 'TERMINATED_EARLY')) and b.workflow = 'INTERNSHIP_DETAILS_COMPLETE' "
                 +
                 "group by b.sid, b.uid, b.studentName, b.company, b.source order by b.studentName asc";
 

@@ -23,10 +23,11 @@ public class InternshipDetailsService {
     }
 
     @Transactional(readOnly = true) public InternshipDetailsResponse getOwn(UserPrincipal principal) {
-        return response(details.findByOnboardingStudentId(principal.id()).orElseThrow(InternshipDetailsService::notFound));
+        return response(details.findByOnboardingStudentId(principal.id()).filter(i -> !i.isDeleted()).orElseThrow(InternshipDetailsService::notFound));
     }
     @Transactional(readOnly = true) public List<InternshipDetailsResponse> getAllOwn(UserPrincipal principal) {
-        return details.findAllByOnboardingStudentIdOrderByOnboardingInternshipNumber(principal.id()).stream().map(InternshipDetailsService::response).toList();
+        return details.findAllByOnboardingStudentIdOrderByOnboardingInternshipNumber(principal.id()).stream()
+                .filter(i -> !i.isDeleted()).map(InternshipDetailsService::response).toList();
     }
 
     @Transactional public InternshipDetailsResponse createOwn(UserPrincipal principal, InternshipDetailsRequest request) {
@@ -100,6 +101,10 @@ public class InternshipDetailsService {
     }
 
     private InternshipDetailsResponse updateEntity(UserPrincipal principal, InternshipDetails entity, InternshipDetailsRequest request) {
+        if (entity.isDeleted())
+            throw conflict("INTERNSHIP_DELETED", "Deleted internships cannot be edited");
+        if (entity.isEarlyTerminated())
+            throw conflict("INTERNSHIP_TERMINATED", "Early-terminated internships cannot be edited");
         if ("COMPLETED".equals(jdbc.queryForObject("select completion_status from internship_details where id=?", String.class, entity.getId())))
             throw conflict("INTERNSHIP_COMPLETED", "IIIC must reopen the completed internship before its details can be changed");
         WorkflowStatus status = entity.getOnboarding().getWorkflowStatus();
@@ -145,7 +150,7 @@ public class InternshipDetailsService {
     }
 
     @Transactional(readOnly = true) public InternshipDetailsResponse findForStudentOrNull(Long studentId) {
-        return details.findByOnboardingStudentId(studentId).map(InternshipDetailsService::response).orElse(null);
+        return details.findByOnboardingStudentId(studentId).filter(i -> !i.isDeleted()).map(InternshipDetailsService::response).orElse(null);
     }
 
     private InternshipOnboarding onboarding(Long studentId) {

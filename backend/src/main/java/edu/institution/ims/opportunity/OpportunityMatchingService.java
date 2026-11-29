@@ -175,9 +175,10 @@ public class OpportunityMatchingService {
             Long profileId=professional==null?null:professional.getId();
             StudentResume resume=activeResumes.get(profileId);
             ResumeCorrectionService.Values extracted=resume==null?null:values.get(resume.getId());
-            boolean skillsAvailable=extracted!=null;
+            List<StudentSkill> studentSkillRows = skills.getOrDefault(profileId, List.of());
+            boolean skillsAvailable = extracted != null;
             Set<String> own=new HashSet<>();
-            skills.getOrDefault(profileId,List.of()).stream()
+            studentSkillRows.stream()
                     .filter(s -> extracted==null || s.getSource()!=StudentSkillSource.AI_EXTRACTED)
                     .forEach(s -> own.add(s.getNormalizedName()));
             if(extracted!=null) extracted.skills().forEach(s -> own.add(normalize(s)));
@@ -192,9 +193,18 @@ public class OpportunityMatchingService {
             if(!opportunity.getEligibleSemesters().isEmpty() && !opportunity.getEligibleSemesters().contains(profile.getSemester())) {
                 reasons.add("Semester does not meet the listed requirement"); ineligible=true;
             }
-            if(opportunity.getMinimumCgpa()!=null) reasons.add("Minimum CGPA cannot be verified from the authoritative student profile");
-            String eligibility=ineligible?"INELIGIBLE":opportunity.getMinimumCgpa()!=null?"UNKNOWN":"ELIGIBLE";
-            if(reasons.isEmpty()) reasons.add("All configured branch and semester requirements are met; no unverified CGPA restriction");
+            boolean cgpaUnknown = false;
+            if(opportunity.getMinimumCgpa()!=null) {
+                if(profile.getCurrentCgpa()==null) {
+                    reasons.add("Minimum CGPA cannot be verified from the authoritative student profile");
+                    cgpaUnknown = true;
+                } else if(profile.getCurrentCgpa().compareTo(opportunity.getMinimumCgpa()) < 0) {
+                    reasons.add("Current CGPA (" + profile.getCurrentCgpa() + ") is below minimum " + opportunity.getMinimumCgpa());
+                    ineligible = true;
+                }
+            }
+            String eligibility=ineligible?"INELIGIBLE":cgpaUnknown?"UNKNOWN":"ELIGIBLE";
+            if(reasons.isEmpty()) reasons.add("All configured branch, semester, and CGPA requirements are met");
             boolean strong=skillsAvailable && "ELIGIBLE".equals(eligibility) && score>=threshold && missing.isEmpty() && !criteria.isEmpty() && (!matched.isEmpty() || !matchedPreferred.isEmpty());
             return new Candidate(profile.getUser().getId(),profile.getStudentName(),profile.getUid(),profile.getBranch(),profile.getSemester(),
                     score,eligibility,List.copyOf(reasons),matched,missing,matchedPreferred,context(extracted),resume!=null,skillsAvailable,strong);

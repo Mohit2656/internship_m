@@ -111,7 +111,7 @@ public class AdminStudentService {
                 aadhaar = profile.getAadhaarLastFour() != null ? "••••••••" + profile.getAadhaarLastFour() : null;
             }
         }
-        return new AdminStudentDetailResponse(user.getId(), user.getEmail(), profile == null ? ProfileStatus.INCOMPLETE : ProfileStatus.COMPLETE,
+        return new AdminStudentDetailResponse(user.getId(), user.getEmail(), StudentProfileService.isComplete(profile) ? ProfileStatus.COMPLETE : ProfileStatus.INCOMPLETE,
                 profile == null ? null : profileService.responseWithMentor(profile), aadhaar,
                 onboardingService.getForStudent(userId), detailsService.findForStudentOrNull(userId));
     }
@@ -121,9 +121,12 @@ public class AdminStudentService {
         var internship = onboarding == null ? InternshipOnboardingService.notSecuredResponse() : onboardingService.response(onboarding);
         StudentAccount account = user.getStudentAccount();
         return new AdminStudentSummaryResponse(user.getId(), user.getEmail(), p == null ? account == null ? null : account.getStudentName() : p.getStudentName(), p == null ? account == null ? null : account.getUid() : p.getUid(),
-                p == null ? null : p.getRollNumber(), p == null ? null : p.getBranch().name(), p == null ? null : p.getBranch().getLabel(),
+                p == null ? null : p.getRollNumber(),
+                p == null || p.getBranch() == null ? null : p.getBranch().name(),
+                p == null || p.getBranch() == null ? null : p.getBranch().getLabel(),
                 p == null ? null : p.getInstituteEmail(), p == null ? null : p.getPhoneNumber(), p == null ? null : p.getAcademicYear(),
-                p == null ? account == null ? null : account.getSemester() : Integer.valueOf(p.getSemester()), p == null ? ProfileStatus.INCOMPLETE : ProfileStatus.COMPLETE,
+                p != null && p.getSemester() != null ? p.getSemester() : (account == null ? null : account.getSemester()),
+                StudentProfileService.isComplete(p) ? ProfileStatus.COMPLETE : ProfileStatus.INCOMPLETE,
                 internship.workflowStatus(), internship.source(), internship.sourceLabel(), internship.documentsCompleted(),
                 internship.documentsRequired(), internship.diaryIssued(),
                 p == null ? null : p.getUpdatedAt() == null ? p.getCreatedAt() : p.getUpdatedAt(), internship.lastStudentUpdatedAt(),activity[0],activity[1],activity[2]);

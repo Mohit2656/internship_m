@@ -56,7 +56,10 @@ public class MonthlyProgressService {
         Map<Integer, MonthlyProgressReport> submitted = new HashMap<>();
         reports.findAllByStudentInternshipIdOrderByReportMonthNumberAsc(internship.getId())
                 .forEach(report -> submitted.put(report.getReportMonthNumber(), report));
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = edu.institution.ims.internship.InternshipLifecycle.today(clock);
+        LocalDate effectiveEnd = internship.isEarlyTerminated() && internship.getTerminatedAt() != null
+                ? internship.getTerminatedAt().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
+                : internship.getEndDate();
         List<MonthlyProgressPeriodResponse> periods = periods(internship).stream().map(period -> {
             MonthlyProgressReport report = submitted.get(period.monthNumber());
             String status = report != null ? report.getStatus().name() : today.isBefore(period.start()) ? "UPCOMING" : "AVAILABLE";
@@ -64,7 +67,7 @@ public class MonthlyProgressService {
                     report == null ? null : response(report));
         }).toList();
         return new MonthlyProgressOverviewResponse(internship.getId(), internship.getCompanyName(),
-                internship.getInternshipMode().getLabel(), internship.getStartDate(), internship.getEndDate(), periods, photos.maxBytes());
+                internship.getInternshipMode().getLabel(), internship.getStartDate(), effectiveEnd, periods, photos.maxBytes());
     }
 
     @Transactional
@@ -80,7 +83,7 @@ public class MonthlyProgressService {
     public MonthlyProgressReportResponse submit(UserPrincipal principal, Long internshipId, int monthNumber, String description, MultipartFile photo, MultipartFile reportPdf) {
         InternshipDetails internship = eligibleInternship(principal.id(), internshipId);
         Period period = period(internship, monthNumber);
-        if (LocalDate.now(clock).isBefore(period.start()))
+        if (edu.institution.ims.internship.InternshipLifecycle.today(clock).isBefore(period.start()))
             throw error(HttpStatus.CONFLICT, "REPORT_MONTH_UPCOMING", "This internship month has not started yet");
         String work = cleanDescription(description);
         if (reports.existsByStudentInternshipIdAndReportMonthNumber(internship.getId(), monthNumber)) throw duplicate();
@@ -198,7 +201,13 @@ public class MonthlyProgressService {
         return response(require(id, report -> assignedTo(principal.id(), studentId(report))));
     }
     @Transactional(readOnly = true) public List<MonthlyProgressReportResponse> adminReports() {
-        return reports.findAll().stream().sorted(Comparator.comparing(MonthlyProgressReport::getSubmittedAt).reversed())
+        return reports.findAll().stream()
+                .filter(r -> r.getStudentInternship() != null
+                        && !r.getStudentInternship().isDeleted()
+                        && r.getStudentInternship().getOnboarding() != null
+                        && r.getStudentInternship().getOnboarding().getStudent() != null
+                        && r.getStudentInternship().getOnboarding().getStudent().isActive())
+                .sorted(Comparator.comparing(MonthlyProgressReport::getSubmittedAt).reversed())
                 .map(MonthlyProgressService::response).toList();
     }
     @Transactional(readOnly = true) public MonthlyProgressReportResponse adminReport(Long id) { return response(require(id, report -> true)); }
@@ -244,7 +253,7 @@ public class MonthlyProgressService {
                 ? internships.findByIdAndOnboardingStudentId(internshipId, studentId)
                 : internships.findByOnboardingStudentId(studentId))
                 .orElseThrow(() -> error(HttpStatus.CONFLICT, "MONTHLY_PROGRESS_NOT_ELIGIBLE", "Complete internship registration before submitting monthly progress"));
-        if (internship.getOnboarding().getWorkflowStatus() != WorkflowStatus.INTERNSHIP_DETAILS_COMPLETE)
+        if (internship.isDeleted() || internship.getOnboarding().getWorkflowStatus() != WorkflowStatus.INTERNSHIP_DETAILS_COMPLETE)
             throw error(HttpStatus.CONFLICT, "MONTHLY_PROGRESS_NOT_ELIGIBLE", "Complete internship registration before submitting monthly progress");
         return internship;
     }

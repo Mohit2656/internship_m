@@ -41,7 +41,7 @@ function renderStudent(item) {
     return [index === 0 ? { attendance: item } : index === 3 ? false : initial, () => {}];
   }, useCallback(fn) { return fn; }};
   const { TodayAttendanceCard } = load("components/TodayAttendanceCard.tsx", {
-    react: hooks, "@/lib/api": {}, "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/edge-ai": {}, "@/components/LoadingSpinner": loadingSpinner
+    react: hooks, "@/lib/api": {}, "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/edge-ai": {}, "@/lib/internship-selection": { getSelectedInternship: () => 1, setSelectedInternship: () => {} }, "@/components/LoadingSpinner": loadingSpinner
   });
   return renderToStaticMarkup(React.createElement(TodayAttendanceCard));
 }
@@ -99,7 +99,7 @@ function cameraHarness({ liveness = true, method = "PHYSICAL", today = {}, locat
   };
   class Analyzer { async initialize() {} start(video, challenge, update) { if (liveness !== null) update({ faceCount: 1, faceDetected: true, singleFace: true, qualityPassed: true, livenessPassed: liveness }); } close() {} }
   const { TodayAttendanceCard } = load("components/TodayAttendanceCard.tsx", { react: hooks, "@/lib/api": { api },
-    "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/edge-ai": { EdgeAiAnalyzer: Analyzer, challengeLabel: () => "Blink", EDGE_AI_MODEL_VERSION: "existing-model" }, "@/components/LoadingSpinner": loadingSpinner });
+    "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/edge-ai": { EdgeAiAnalyzer: Analyzer, challengeLabel: () => "Blink", EDGE_AI_MODEL_VERSION: "existing-model" }, "@/lib/internship-selection": { getSelectedInternship: () => 1, setSelectedInternship: () => {} }, "@/components/LoadingSpinner": loadingSpinner });
   function render() { stateIndex = refIndex = effectIndex = 0; return TodayAttendanceCard(); }
   function nodes(type) { const result = []; function walk(node) { if (!node || typeof node !== "object") return; if (node.type === type) result.push(node); React.Children.forEach(node.props?.children, walk); } walk(render()); return result; }
   return { calls, button: label => nodes("button").find(node => node.props.children === label),

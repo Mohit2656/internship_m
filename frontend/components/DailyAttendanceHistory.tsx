@@ -6,18 +6,18 @@ import { Attendance, attendanceLabel, isAutomaticAbsence } from "@/lib/attendanc
 import { LocationVerificationResult } from "@/components/LocationVerificationResult";
 import { AttendanceReviewFeedback } from "@/components/AttendanceReviewPanel";
 
-export function DailyAttendanceHistory() {
+export function DailyAttendanceHistory({ internshipId }: { internshipId?: number | null } = {}) {
   const [records, setRecords] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
     const abort = new AbortController();
-    api.get<Attendance[]>("/student/attendance", { signal: abort.signal })
+    api.get<Attendance[]>("/student/attendance", { params: internshipId ? { internshipId } : undefined, signal: abort.signal })
       .then(({ data }) => setRecords([...data].sort((a, b) => b.attendanceDate.localeCompare(a.attendanceDate) || (b.submissionSlot ?? 1) - (a.submissionSlot ?? 1) || b.id - a.id)))
       .catch(() => { if (!abort.signal.aborted) setError("Daily attendance history could not be loaded."); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, []);
+  }, [internshipId]);
   const present = records.filter(record => record.attendanceResult === "PRESENT").length;
   const absent = records.filter(record => record.attendanceResult === "ABSENT").length;
   const pending = records.filter(record => record.attendanceResult === "PENDING_MENTOR_REVIEW").length;

@@ -10,6 +10,7 @@ import { LocationVerificationResult } from "@/components/LocationVerificationRes
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { captureAttendanceLocation, accuracyDescription, usableAccuracy, type AttendanceLocationSample } from "@/lib/attendance-location";
 import type { InternshipDetails } from "@/lib/internship-details";
+import { getSelectedInternship, setSelectedInternship } from "@/lib/internship-selection";
 
 function getCameraErrorMessage(cause: unknown): { status: string; message: string } {
   if (cause instanceof DOMException) {
@@ -100,13 +101,19 @@ function parseAttendanceError(cause: unknown): string {
   return "Unable to submit attendance. Please try again.";
 }
 
-export function TodayAttendanceCard() {
+export function TodayAttendanceCard({
+  internshipId: controlledInternshipId,
+  onInternshipChange,
+}: {
+  internshipId?: number | null;
+  onInternshipChange?: (internshipId: number) => void;
+} = {}) {
   const [today, setToday] = useState<TodayAttendance | null>(null);
   const [policy, setPolicy] = useState<AttendancePolicy | null>(null);
   const [schedule, setSchedule] = useState<HybridSchedule | null>(null);
   const [loading, setLoading] = useState(true);
   const [internships, setInternships] = useState<InternshipDetails[]>([]);
-  const [internshipId, setInternshipId] = useState<number|null>(null);
+  const [internshipId, setInternshipId] = useState<number|null>(controlledInternshipId ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [flowOpen, setFlowOpen] = useState(false);
   const [attendanceMode, setAttendanceMode] = useState<"camera" | "upload">("camera");
@@ -140,7 +147,43 @@ export function TodayAttendanceCard() {
   const locationCaptureRef = useRef<{ cancel: () => void } | null>(null);
   const [windowClosed, setWindowClosed] = useState(false);
   const [isFrontCamera, setIsFrontCamera] = useState(true);
-  useEffect(()=>{api.get<InternshipDetails[]>("/student/internship/all").then(r=>{setInternships(r.data);setInternshipId(current=>current??r.data[0]?.id??null)}).catch(()=>{})},[]);
+  const selectInternship = useCallback((nextId: number) => {
+    stopCamera();
+    setFlowOpen(false);
+    setError("");
+    setAiError("");
+    setSubmissionLocation(null);
+    setLocationNotice("");
+    setLocating(false);
+    setForceExtraWork(false);
+    setHolidayModalOpen(false);
+    setHolidayReason("");
+    setHolidaySuccess("");
+    setHolidayError("");
+    setDailyWorkSummary("");
+    setUploadedPhotoFile(null);
+    setUploadedPhotoPreview("");
+    setSchedule(null);
+    setToday(null);
+    setPolicy(null);
+    setLoading(true);
+    setInternshipId(nextId);
+  }, []);
+
+  useEffect(() => {
+    api.get<InternshipDetails[]>("/student/internship/all").then(r => {
+      setInternships(r.data);
+      const preferredSlot = getSelectedInternship();
+      const slotMatch = r.data.find(item => item.internshipNumber === preferredSlot)?.id ?? null;
+      setInternshipId(current => current ?? controlledInternshipId ?? slotMatch ?? r.data[0]?.id ?? null);
+    }).catch(() => {});
+  }, [controlledInternshipId]);
+
+  useEffect(() => {
+    if (controlledInternshipId && controlledInternshipId !== internshipId) {
+      selectInternship(controlledInternshipId);
+    }
+  }, [controlledInternshipId, internshipId, selectInternship]);
 
   useEffect(() => {
     if (!attendanceSubmissionOpen(today)) { setWindowClosed(true); stopCamera(); setLocating(false); setFlowOpen(false); return; }
@@ -158,9 +201,12 @@ export function TodayAttendanceCard() {
     ]).then(([attendanceResponse, policyResponse]) => {
       if (version !== statusVersionRef.current) return;
       setToday(attendanceResponse.data); setPolicy(policyResponse.data);
-      if (initial && policyResponse.data.internshipMode === "HYBRID") {
-        void api.get<HybridSchedule>("/student/internship/hybrid-schedule")
-          .then(response => { setSchedule(response.data); }).catch(() => { setSchedule(null); });
+      if (policyResponse.data.internshipMode === "HYBRID") {
+        void api.get<HybridSchedule>("/student/internship/hybrid-schedule", {
+          params: { internshipId: internshipId ?? undefined },
+        }).then(response => { setSchedule(response.data); }).catch(() => { setSchedule(null); });
+      } else {
+        setSchedule(null);
       }
     })
       .catch(() => { if (initial) setError("Today's attendance status could not be loaded."); })
@@ -596,7 +642,11 @@ export function TodayAttendanceCard() {
     validSubmissionCoordinates(submissionLocation.latitude, submissionLocation.longitude) &&
     (remote || typeof policy?.maxGpsAccuracyMeters !== "number" || usableAccuracy(submissionLocation.accuracy, policy.maxGpsAccuracyMeters))
   );
-  const isLifecycleEnded = policy?.lifecycleStatus === "ENDED" || policy?.lifecycleStatus === "COMPLETED" || (Boolean(policy?.internshipEndDate) && Boolean(today?.attendanceDate) && policy!.internshipEndDate < today!.attendanceDate);
+  const isLifecycleEnded =
+    policy?.lifecycleStatus === "ENDED" ||
+    policy?.lifecycleStatus === "COMPLETED" ||
+    policy?.lifecycleStatus === "TERMINATED_EARLY" ||
+    (Boolean(policy?.internshipEndDate) && Boolean(today?.attendanceDate) && policy!.internshipEndDate < today!.attendanceDate);
   const isLifecycleNotStarted = policy?.lifecycleStatus === "NOT_STARTED" || (Boolean(policy?.internshipStartDate) && Boolean(today?.attendanceDate) && policy!.internshipStartDate > today!.attendanceDate);
   const automatic = attendance ? isAutomaticAbsence(attendance) : false;
   const todaySubmissions: Attendance[] = (today?.todaySubmissions && today.todaySubmissions.length > 0)
@@ -609,7 +659,7 @@ export function TodayAttendanceCard() {
   const locationCaptureControl = <div className="mt-4 text-sm text-slate-600"><button data-button-variant="text" type="button" disabled={submitting || locating} onClick={includeSubmissionLocation} className="hover:underline">{locating ? "Capturing submission location..." : poorAccuracy ? "Retry GPS capture" : "Capture submission location (required)"}</button><p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${policy.maxGpsAccuracyMeters} m or better.`}</p>{locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : ""}`}>{locationNotice}</p>}</div>;
   return (
     <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-7 lg:col-span-2">
-      {internships.length>1&&<label className="mb-5 block text-sm font-semibold">Attendance internship<select className="input mt-2" value={internshipId??""} onChange={e=>{stopCamera();setFlowOpen(false);setError("");setAiError("");setSubmissionLocation(null);setLocationNotice("");setLocating(false);setInternshipId(Number(e.target.value));setToday(null);setPolicy(null);setLoading(true)}}>{internships.map(i=><option key={i.id} value={i.id}>Internship {i.internshipNumber} — {i.companyName}</option>)}</select></label>}
+      {internships.length>1&&<label className="mb-5 block text-sm font-semibold">Attendance internship<select className="input mt-2" value={internshipId??""} onChange={e=>{const nextId=Number(e.target.value);const matched=internships.find(i=>i.id===nextId);if(matched?.internshipNumber===1||matched?.internshipNumber===2)setSelectedInternship(matched.internshipNumber);selectInternship(nextId);onInternshipChange?.(nextId);}}>{internships.map(i=><option key={i.id} value={i.id}>Internship {i.internshipNumber} — {i.companyName}</option>)}</select></label>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Today&apos;s Attendance</p>
@@ -625,30 +675,48 @@ export function TodayAttendanceCard() {
         {attendance && attendance.attendanceResult === "PRESENT" && <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${attendance.livenessStatus === "VERIFIED" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{livenessLabel(attendance.livenessStatus)}</span>}
       </div>
       {!loading && attendance && !hasAnySubmission ? <p className="mt-3 text-sm text-slate-600">{automatic ? "Automatically marked absent for the missed working day." : null}</p> : !loading && hasAnySubmission ? (
-        <div className="mt-3 space-y-2">
-          <p className="text-sm text-slate-600">
-            Submitted at {new Date(attendance!.serverSubmittedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: today?.attendanceZone })} using server time.
-          </p>
-          {todaySubmissions.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
-              {todaySubmissions.map((entry, idx) => (
-                <div key={entry.id ?? idx} className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">
+        <div className="mt-3 space-y-3">
+          {todaySubmissions.map((entry, idx) => {
+            const entryAuto = isAutomaticAbsence(entry);
+            return (
+              <div key={entry.id ?? idx} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">
                     Submission #{entry.submissionSlot ?? idx + 1} · {attendanceLabel(entry)}
                   </span>
                   <span className="text-slate-600">
-                    {new Date(entry.serverSubmittedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: today?.attendanceZone })}
+                    {entryAuto
+                      ? "Automatic — day elapsed"
+                      : `${new Date(entry.serverSubmittedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: today?.attendanceZone })} (server time)`}
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
+                {entry.attendanceResult === "PRESENT" && (
+                  <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${entry.livenessStatus === "VERIFIED" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                    {livenessLabel(entry.livenessStatus)}
+                  </span>
+                )}
+                {!entryAuto && <AttendanceLocations evidence={entry.evidence} />}
+                {!entryAuto && <LocationVerificationResult evidence={entry.evidence} maxGpsAccuracyMeters={policy?.maxGpsAccuracyMeters} />}
+                {entry.attendanceResult === "PENDING_MENTOR_REVIEW" && (
+                  <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Your evidence was saved and is pending mentor review.{" "}
+                    {entry.evidence?.locationVerificationStatus && entry.evidence.locationVerificationStatus !== "VERIFIED" && entry.evidence.locationVerificationStatus !== "NOT_APPLICABLE"
+                      ? `Location issue: ${entry.evidence.locationVerificationStatus.replaceAll("_", " ").toLowerCase()}.`
+                      : entry.livenessStatus !== "VERIFIED"
+                      ? `Verification issue: ${entry.evidence?.verificationReason?.replaceAll("_", " ").toLowerCase() || livenessLabel(entry.livenessStatus)}.`
+                      : "A mandatory verification check requires review."}
+                  </p>
+                )}
+                {entry.acknowledgement && (
+                  <p className="text-xs text-slate-600">
+                    Viewed by mentor · {new Date(entry.acknowledgement.seenAt).toLocaleString("en-IN", { timeZone: today?.attendanceZone })}
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : !loading && isLifecycleEnded ? <p className="mt-3 text-sm text-slate-600">This internship concluded on {policy?.internshipEndDate}. Attendance is no longer active.</p> : !loading && isLifecycleNotStarted ? <p className="mt-3 text-sm text-slate-600">Attendance tracking starts on {policy?.internshipStartDate}.</p> : !loading && <p className="mt-3 text-sm text-slate-600">Submit up to 2 attendance records at any time during a working day in {today?.attendanceZone ?? "Asia/Kolkata"}. Every submission records your timestamp automatically.</p>}
-      {!loading && attendance && !automatic && <AttendanceLocations evidence={attendance.evidence} />}
-      {!loading && attendance && !automatic && <LocationVerificationResult evidence={attendance.evidence} maxGpsAccuracyMeters={policy?.maxGpsAccuracyMeters}/>}
-      {!loading && attendance?.attendanceResult === "PENDING_MENTOR_REVIEW" && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Your evidence was saved and is pending mentor review. {attendance.evidence?.locationVerificationStatus && attendance.evidence.locationVerificationStatus !== "VERIFIED" && attendance.evidence.locationVerificationStatus !== "NOT_APPLICABLE" ? `Location issue: ${attendance.evidence.locationVerificationStatus.replaceAll("_", " ").toLowerCase()}.` : attendance.livenessStatus !== "VERIFIED" ? `Verification issue: ${attendance.evidence?.verificationReason?.replaceAll("_", " ").toLowerCase() || livenessLabel(attendance.livenessStatus)}.` : "A mandatory verification check requires review."}</p>}
-      {!loading && attendance?.acknowledgement && <p className="mt-3 text-sm text-slate-600">Viewed by mentor · {new Date(attendance.acknowledgement.seenAt).toLocaleString("en-IN", { timeZone: today?.attendanceZone })}</p>}
       {!loading && policy?.todayWorkMode && <p className="mt-3 text-sm font-semibold text-slate-700">Today&apos;s expected work mode: {policy.todayWorkMode === "OFFICE" ? "Office" : "Remote"}</p>}
       {!loading && policy?.internshipMode === "HYBRID" && schedule && <div className="mt-4 flex flex-wrap gap-2">{schedule.entries.map(entry => <span key={entry.dayOfWeek} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700">{entry.dayOfWeek.slice(0, 3)} · {entry.workMode === "OFFICE" ? "Office" : "Remote"}</span>)}</div>}
 
@@ -703,7 +771,7 @@ export function TodayAttendanceCard() {
       )}
 
       {/* Report Company Holiday Option on working days */}
-      {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && !windowClosed && !policy?.approvedHoliday && !policy?.pendingHoliday && !holidayModalOpen && (
+      {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && !windowClosed && !policy?.scheduledDayOff && !policy?.approvedHoliday && !policy?.pendingHoliday && !holidayModalOpen && (
         <div className="mt-4">
           <button
             type="button"
@@ -755,7 +823,7 @@ export function TodayAttendanceCard() {
       )}
 
       {!loading && !submitted && !policy && <p role="alert" className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Today&apos;s attendance policy could not be confirmed. Reload the dashboard before submitting attendance.</p>}
-      {!loading && !submitted && policy && !policy.configurationReady && <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Today&apos;s work mode has not been configured. Attendance can be recorded; liveness will be marked as not performed.</p>}
+      {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !policy.approvedHoliday && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.configurationReady && <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Today&apos;s work mode has not been configured. Attendance can be recorded; liveness will be marked as not performed.</p>}
       {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !flowOpen && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.approvedHoliday && <button type="button" disabled={windowClosed || !attendanceSubmissionOpen(today) || submitting || ((!physical && !remote) && (!submissionLocation || locating))} onClick={() => { if (physical || remote) void startCamera(); else void submitBasic(); }} className="mt-6 text-sm">{submitting ? "Submitting…" : submissionsCount > 0 ? `Mark Today's Attendance (${submissionsCount + 1} of ${maxDailySubmissions})` : "Mark Today's Attendance"}</button>}
       {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !physical && !remote && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.approvedHoliday && locationCaptureControl}
       {!loading && !submitted && !windowClosed && flowOpen && <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">

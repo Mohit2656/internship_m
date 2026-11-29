@@ -16,6 +16,16 @@ export const weeklyStatusLabel = (status: WeeklyStatus) => ({ AVAILABLE: "Not su
 
 export function groupWeeklyStudents(weeks: InternshipWeek[]) {
   const students = new Map<number, InternshipWeek[]>();
-  for (const week of weeks) students.set(week.studentUserId, [...(students.get(week.studentUserId) ?? []), week]);
+  for (const week of weeks) {
+    students.set(week.studentUserId, [...(students.get(week.studentUserId) ?? []), week]);
+  }
   return [...students.entries()];
+}
+
+export function groupWeeklyInternships(weeks: InternshipWeek[]) {
+  const internships = new Map<number, InternshipWeek[]>();
+  for (const week of weeks) {
+    internships.set(week.internshipId, [...(internships.get(week.internshipId) ?? []), week]);
+  }
+  return [...internships.entries()];
 }

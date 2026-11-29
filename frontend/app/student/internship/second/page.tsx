@@ -7,6 +7,9 @@ import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { BackButton } from "@/components/BackButton";
 import { InternshipDetailsForm } from "@/components/InternshipDetailsForm";
+import { InternshipDetailsView } from "@/components/InternshipDetailsView";
+import { InternshipLocationManager } from "@/components/InternshipLocationManager";
+import { notifyStudentCompletionChanged } from "@/components/StudentCompletionGate";
 import { api, ApiError } from "@/lib/api";
 import {
   emptyInternshipDetails,
@@ -16,10 +19,14 @@ import {
 import { InternshipOnboarding } from "@/lib/internship-onboarding";
 
 export default function SecondInternshipPage() {
+  const [slot1, setSlot1] = useState<InternshipDetails | null>(null);
   const [existing, setExisting] = useState<InternshipDetails | null>(null);
   const [onboarding, setOnboarding] = useState<InternshipOnboarding | null>(null);
+  const [requests, setRequests] = useState<{ id: number; status: "PENDING" | "APPROVED" | "REJECTED"; rejectionReason?: string | null; requestedAt?: string }[]>([]);
+  const [geofenceRadiusMeters, setGeofenceRadiusMeters] = useState<number | null>(null);
   const [allowed, setAllowed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [requesting, setRequesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -30,18 +37,57 @@ export default function SecondInternshipPage() {
       api.get<any[]>("/student/second-internship-requests"),
       api.get<InternshipOnboarding>("/student/internship-onboarding?internshipNumber=2").catch(() => ({ data: null })),
     ])
-      .then(([d, r, ob]) => {
-        setExisting(d.data.find((x) => x.internshipNumber === 2) ?? null);
+      .then(async ([d, r, ob]) => {
+        const d1 = d.data.find((x) => x.internshipNumber === 1) ?? null;
+        const slot2 = d.data.find((x) => x.internshipNumber === 2) ?? null;
+        setSlot1(d1);
+        setExisting(slot2);
+        setRequests(Array.isArray(r.data) ? r.data : []);
         setAllowed(r.data.some((x) => x.status === "APPROVED"));
         setOnboarding(ob.data);
+        if (slot2?.id) {
+          try {
+            const loc = await api.get<{ geofenceRadiusMeters?: number | null }>("/student/internship/location", {
+              params: { internshipId: slot2.id },
+            });
+            setGeofenceRadiusMeters(loc.data?.geofenceRadiusMeters ?? null);
+          } catch {
+            setGeofenceRadiusMeters(null);
+          }
+        }
       })
       .catch(() => setError("Internship 2 permission could not be loaded."))
       .finally(() => setLoading(false));
   }, []);
 
+  async function applyForSecond() {
+    if (!slot1 || requesting) return;
+    setRequesting(true);
+    setError("");
+    try {
+      await api.post("/student/second-internship-requests");
+      const [reqs, ob] = await Promise.all([
+        api.get<any[]>("/student/second-internship-requests"),
+        api.get<InternshipOnboarding>("/student/internship-onboarding?internshipNumber=2").catch(() => ({ data: null })),
+      ]);
+      setRequests(Array.isArray(reqs.data) ? reqs.data : []);
+      setAllowed(reqs.data.some((x) => x.status === "APPROVED"));
+      setOnboarding(ob.data);
+    } catch (c) {
+      if (axios.isAxiosError<ApiError>(c)) {
+        setError(c.response?.data?.message ?? "Second internship request could not be submitted.");
+      } else {
+        setError("Second internship request could not be submitted.");
+      }
+    } finally {
+      setRequesting(false);
+    }
+  }
+
   async function submit(data: InternshipDetailsFormData) {
     setSaving(true);
     setError("");
+    setFieldErrors({});
     const payload = {
       ...data,
       companyName: data.companyName ? data.companyName.trim() : null,
@@ -57,13 +103,14 @@ export default function SecondInternshipPage() {
       endDate: data.endDate || null,
       totalWeeks: data.totalWeeks ? Number(data.totalWeeks) : null,
       internshipMode: data.internshipMode || null,
-      stipendPerMonth: data.stipendPerMonth !== "" ? Number(data.stipendPerMonth) : null,
+      stipendPerMonth: String(data.stipendPerMonth ?? "").trim() !== "" ? Number(data.stipendPerMonth) : null,
       fullTimeEmploymentOffered: data.fullTimeEmploymentOffered === "true" ? true : data.fullTimeEmploymentOffered === "false" ? false : null,
       workplace: data.workplace || null,
     };
     try {
       const r = await api.post<InternshipDetails>("/student/internship/second", payload);
       setExisting(r.data);
+      notifyStudentCompletionChanged();
       api.get<InternshipOnboarding>("/student/internship-onboarding?internshipNumber=2").then(ob => setOnboarding(ob.data)).catch(() => {});
     } catch (c) {
       if (axios.isAxiosError<ApiError>(c)) {
@@ -75,31 +122,79 @@ export default function SecondInternshipPage() {
     }
   }
 
+  const latestRequest = requests.length > 0 ? requests[0] : null;
+
   return (
     <ProtectedRoute role="STUDENT">
       <AppFrame>
         <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
-          <BackButton fallbackHref="/student/dashboard" fallbackLabel="Back to Dashboard" />
+          <BackButton fallbackHref="/student/internship" fallbackLabel="Back to Internships" />
           <p className="mt-4 text-sm font-semibold text-blue-700">Internship 2</p>
           <h1 className="mt-2 text-3xl font-bold">Second Internship</h1>
           {loading ? (
             <p className="mt-8">Loading…</p>
           ) : existing ? (
-            <section className="mt-8 rounded-2xl border bg-white p-7">
-              <h2 className="text-xl font-bold">{existing.companyName}</h2>
-              <p className="mt-2">{existing.companyAddress}</p>
-              <p className="mt-2 text-sm text-slate-600">
-                {existing.startDate} to {existing.endDate}
+            <div className="mt-8 space-y-6">
+              <InternshipDetailsView details={existing} />
+              <InternshipLocationManager scope="student" internshipId={existing.id} />
+              <div className="flex flex-wrap gap-3">
+                <Link href="/student/internship/details?tab=2#edit" className="ui-button text-sm">
+                  Edit Internship 2 Details
+                </Link>
+              </div>
+            </div>
+          ) : !slot1 ? (
+            <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6 sm:p-8 text-amber-900">
+              <h2 className="text-lg font-bold">Primary Internship Required</h2>
+              <p className="mt-2 text-sm text-amber-800">
+                Complete your primary mandatory internship registration before requesting a second internship slot.
               </p>
+              <div className="mt-5">
+                <Link href="/student/internship" className="ui-button text-sm">
+                  Go to My Internships
+                </Link>
+              </div>
+            </section>
+          ) : !allowed && latestRequest?.status === "PENDING" ? (
+            <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6 sm:p-8 text-amber-900">
+              <h2 className="text-lg font-bold">Request Pending III Cell Approval</h2>
+              <p className="mt-2 text-sm text-amber-800">
+                Your second internship request has been submitted and is currently awaiting approval from the III Cell.
+              </p>
+              <div className="mt-5">
+                <Link href="/student/internship?tab=2" className="ui-button text-sm" data-button-variant="outline">
+                  View Status in My Internships
+                </Link>
+              </div>
             </section>
           ) : !allowed ? (
-            <p className="mt-8 rounded-xl bg-amber-50 p-5 text-amber-900">
-              III Cell approval is required.{" "}
-              <Link className="underline" href="/student/dashboard">
-                Return to dashboard
-              </Link>
-              .
-            </p>
+            <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+              {latestRequest?.status === "REJECTED" && (
+                <div className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-900">
+                  <p className="font-semibold">Previous Request Rejected</p>
+                  <p className="mt-1 text-red-800">
+                    Reason: {latestRequest.rejectionReason || "No rejection reason provided."}
+                  </p>
+                </div>
+              )}
+              <h2 className="text-xl font-bold text-slate-900">Apply for Second Internship</h2>
+              <p className="mt-2 text-sm text-slate-600">
+                III Cell approval is required before registering a second internship slot.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  disabled={requesting}
+                  onClick={() => void applyForSecond()}
+                  className="ui-button text-sm"
+                >
+                  {requesting ? "Submitting Request…" : "Apply for Second Internship"}
+                </button>
+                <Link href="/student/internship?tab=2" className="ui-button text-sm" data-button-variant="outline">
+                  View in My Internships
+                </Link>
+              </div>
+            </section>
           ) : onboarding?.workflowStatus !== "DIARY_ISSUED" && onboarding?.workflowStatus !== "INTERNSHIP_DETAILS_COMPLETE" ? (
             <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-8 text-amber-900">
               <h2 className="text-lg font-bold">Initial Internship Information Required</h2>
@@ -118,6 +213,7 @@ export default function SecondInternshipPage() {
                 initial={emptyInternshipDetails}
                 saving={saving}
                 fieldErrors={fieldErrors}
+                geofenceRadiusMeters={geofenceRadiusMeters}
                 onSubmit={submit}
               />
             </div>

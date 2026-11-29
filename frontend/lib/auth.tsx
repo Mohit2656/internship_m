@@ -49,7 +49,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(fallback);
     };
   }, [refresh]);
-  const logout = useCallback(async () => { try { await api.post("/auth/logout"); } finally { setUser(null); } }, []);
+  const logout = useCallback(async () => {
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      try {
+        sessionStorage.removeItem("ims_student_locked_routes");
+        sessionStorage.removeItem("ims_student_selected_internship");
+      } catch {}
+      setUser(null);
+    }
+  }, []);
   const value = useMemo(() => ({ user, loading, refresh, logout, setUser }), [user, loading, refresh, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

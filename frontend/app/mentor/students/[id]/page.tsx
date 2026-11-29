@@ -253,16 +253,34 @@ function MentorStudentProfilePage() {
                       <Row label="Supervisor Contact" value={activeInternship.industrySupervisorContact} />
                       <Row
                         label="Duration & Dates"
-                        value={`${activeInternship.startDate} to ${activeInternship.endDate} (${activeInternship.durationMonths} months, ${activeInternship.totalWeeks} weeks)`}
+                        value={`${activeInternship.startDate ?? "Not specified"} to ${activeInternship.endDate ?? "Not specified"} (${activeInternship.durationMonths != null ? `${activeInternship.durationMonths} months` : "Duration not specified"}, ${activeInternship.totalWeeks != null ? `${activeInternship.totalWeeks} weeks` : "Weeks not calculated"})`}
                       />
                       <Row label="Internship Mode" value={activeInternship.internshipModeLabel || activeInternship.internshipMode} />
                       <Row
                         label="Stipend"
-                        value={activeInternship.stipendPerMonth ? `₹${activeInternship.stipendPerMonth}/month` : "Unpaid"}
+                        value={
+                          activeInternship.stipendPerMonth != null
+                            ? (Number(activeInternship.stipendPerMonth) === 0 ? "Unpaid" : `₹${activeInternship.stipendPerMonth}/month`)
+                            : "Not specified"
+                        }
                       />
                       <Row
                         label="Full-Time Employment"
-                        value={activeInternship.fullTimeEmploymentOffered ? "Offered" : "Not Offered"}
+                        value={
+                          activeInternship.fullTimeEmploymentOffered === true
+                            ? "Offered"
+                            : activeInternship.fullTimeEmploymentOffered === false
+                            ? "Not Offered"
+                            : "Not specified"
+                        }
+                      />
+                      <Row
+                        label="Working Schedule"
+                        value={
+                          activeInternship.workingDays && activeInternship.workingDays.length > 0
+                            ? `${activeInternship.workingDays.map((d) => d.charAt(0) + d.slice(1).toLowerCase()).join(", ")} (${activeInternship.workingDaysPerWeek ?? activeInternship.workingDays.length} days/week)`
+                            : `${activeInternship.workingDaysPerWeek ?? 5} days/week`
+                        }
                       />
                     </dl>
                   </div>

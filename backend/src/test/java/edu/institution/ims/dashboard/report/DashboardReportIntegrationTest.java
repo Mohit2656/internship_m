@@ -72,12 +72,12 @@ class DashboardReportIntegrationTest {
         mentorA = user("report.mentor.a@example.edu", Role.MENTOR);
         mentorB = user("report.mentor.b@example.edu", Role.MENTOR);
         mentors.saveAndFlush(new MentorProfile(mentorA, "Dr. Mentor A", "EXPORT-A", "Computer Engineering", "Professor", "9876543210"));
-        mentors.saveAndFlush(new MentorProfile(mentorB, "Dr. Mentor B", "EXPORT-B", "Civil", "Professor", "9876543211"));
+        mentors.saveAndFlush(new MentorProfile(mentorB, "Dr. Mentor B", "EXPORT-B", "COMPUTER_ENGINEERING_B", "Professor", "9876543211"));
         studentA = student("report.student.a@example.edu", "Ada, \"अदा\"\nStudent", "00001", 6);
         studentB = student("report.student.b@example.edu", "=HYPERLINK(\"https://example.com\")", "00002", 4);
         missing = user("report.missing@example.edu", Role.STUDENT); accounts.saveAndFlush(new StudentAccount(missing));
         StudentProfile profile = new StudentProfile(studentA);
-        profile.apply("Ada, \"अदा\"\nStudent", Branch.COMPUTER_ENGINEERING, "00001", "001", "Private address", null,
+        profile.apply("Ada, \"अदा\"\nStudent", Branch.COMPUTER_ENGINEERING_A, "00001", "001", "Private address", null,
                 "ada@example.com", "ada@college.edu", "09876543210", "Guardian", "9876543210", "9876543211", "A+",
                 "Profile Mentor", "9876543210", "Coordinator", "9876543210", "CDC", "9876543210", "2026-2027", 6);
         profile.setEncryptedAadhaar(encryption.encrypt("123456789012"), "9012"); profiles.saveAndFlush(profile);
@@ -144,7 +144,7 @@ class DashboardReportIntegrationTest {
     }
 
     @Test void filtersComposeWithinAuthorizedStudentsAndEscapeSearchWildcards() throws Exception {
-        preview(admin, List.of("uid"), Map.of("branch", "COMPUTER_ENGINEERING", "semester", "6", "academicYear", "2026-2027", "company", "ALPHA", "mentorId", mentorA.getId().toString(), "paid", "PAID", "fullTimeOffered", "YES", "verificationStatus", "HISTORICAL", "workflowStatus", "INTERNSHIP_DETAILS_COMPLETE"))
+        preview(admin, List.of("uid"), Map.of("branch", "COMPUTER_ENGINEERING_A", "semester", "6", "academicYear", "2026-2027", "company", "ALPHA", "mentorId", mentorA.getId().toString(), "paid", "PAID", "fullTimeOffered", "YES", "verificationStatus", "HISTORICAL", "workflowStatus", "INTERNSHIP_DETAILS_COMPLETE"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.studentCount").value(1)).andExpect(jsonPath("$.students[0].uid").value("00001"));
         preview(admin, List.of("uid"), Map.of("search", "%")).andExpect(status().isOk()).andExpect(jsonPath("$.studentCount").value(0));
         preview(admin, List.of("uid"), Map.of("profileStatus", "INCOMPLETE", "attendanceStatus", "NOT_SUBMITTED")).andExpect(status().isOk()).andExpect(jsonPath("$.studentCount").value(2));

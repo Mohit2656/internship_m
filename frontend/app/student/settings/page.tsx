@@ -3,6 +3,7 @@
 import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AxiosError } from "axios";
+import { useAuth } from "@/lib/auth";
 import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { BackButton } from "@/components/BackButton";
@@ -17,6 +18,7 @@ import { InternshipOnboarding } from "@/lib/internship-onboarding";
 import { InternshipDetails } from "@/lib/internship-details";
 import { calculateProfileCompletion, type ProfileCompletionSection } from "@/lib/profile-completion";
 import { ProfileCompletionTracker } from "@/components/ProfileCompletionTracker";
+import { StudentUploadedDocuments } from "@/components/StudentUploadedDocuments";
 import { notifyStudentCompletionChanged, syncStudentLockedRoutes } from "@/components/StudentCompletionGate";
 
 type DocumentTemplate = {
@@ -50,6 +52,7 @@ const templates: DocumentTemplate[] = [
 const PROFILE_CARD_ORDER: ProfileCompletionSection["id"][] = ["personal", "professional", "internship"];
 
 function SettingsContent() {
+  const { refresh } = useAuth();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") ?? searchParams.get("section") ?? "profile";
   const initialCard = searchParams.get("panel");
@@ -73,7 +76,22 @@ function SettingsContent() {
     if (panel === "personal" || panel === "professional" || panel === "internship") {
       setActiveProfileCard(panel);
     }
+    setEditing(searchParams.get("edit") === "true");
   }, [searchParams]);
+
+  function selectSection(next: "profile" | "security" | "documents") {
+    setActiveSection(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      url.searchParams.delete("section");
+      if (next !== "profile") {
+        url.searchParams.delete("edit");
+        url.searchParams.delete("panel");
+      }
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  }
 
   function handleSelectProfileCard(next: ProfileCompletionSection["id"]) {
     if (next === activeProfileCard) {
@@ -198,6 +216,7 @@ function SettingsContent() {
     setSecuritySaving(true);
     try {
       await api.post("/auth/change-password", { newPassword, confirmPassword });
+      await refresh().catch(() => null);
       setNewPassword("");
       setConfirmPassword("");
       setSecurityNotice("Password updated successfully.");
@@ -253,7 +272,7 @@ function SettingsContent() {
             id="tab-profile"
             aria-selected={activeSection === "profile"}
             aria-controls="panel-profile"
-            onClick={() => setActiveSection("profile")}
+            onClick={() => selectSection("profile")}
             className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
               activeSection === "profile"
                 ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
@@ -268,7 +287,7 @@ function SettingsContent() {
             id="tab-security"
             aria-selected={activeSection === "security"}
             aria-controls="panel-security"
-            onClick={() => setActiveSection("security")}
+            onClick={() => selectSection("security")}
             className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
               activeSection === "security"
                 ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
@@ -283,7 +302,7 @@ function SettingsContent() {
             id="tab-documents"
             aria-selected={activeSection === "documents"}
             aria-controls="panel-documents"
-            onClick={() => setActiveSection("documents")}
+            onClick={() => selectSection("documents")}
             className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
               activeSection === "documents"
                 ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
@@ -417,6 +436,9 @@ function SettingsContent() {
                       showDashboardBackAction={false}
                       onDetailsUpdated={(primaryDetails) => {
                         setDetails(primaryDetails);
+                        api.get<InternshipOnboarding>("/student/internship-onboarding")
+                          .then((res) => setOnboarding(res.data))
+                          .catch(() => {});
                         notifyStudentCompletionChanged();
                       }}
                     />
@@ -524,6 +546,7 @@ function SettingsContent() {
                 ))}
               </div>
             </section>
+            <StudentUploadedDocuments />
           </div>
         )}
       </div>

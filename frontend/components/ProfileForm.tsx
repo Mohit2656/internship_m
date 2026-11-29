@@ -167,7 +167,7 @@ export function ProfileForm({
         <Field label="Phone Number" name="phoneNumber" type="tel" value={form.phoneNumber} error={errors.phoneNumber} placeholder="+91 98765 43210" onChange={update} />
         <label className="block">
           <span className="mb-2 block text-sm font-semibold text-slate-800">
-            Blood Group <span className="ml-1 font-normal text-slate-400">(optional)</span>
+            Blood Group
           </span>
           <select
             name="bloodGroup"
@@ -192,8 +192,12 @@ export function ProfileForm({
           <select
             name="branch"
             value={form.branch}
+            disabled={readOnlyFields.has("branch")}
+            aria-readonly={readOnlyFields.has("branch") || undefined}
             onChange={(e) => update("branch", e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+            className={`w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 ${
+              readOnlyFields.has("branch") ? "bg-slate-50 text-slate-700" : "bg-white"
+            }`}
           >
             <option value="">Select branch</option>
             {options?.branches ? (
@@ -206,6 +210,9 @@ export function ProfileForm({
               <option value={form.branch}>{existing?.branchLabel ?? institutional?.branchLabel ?? form.branch}</option>
             )}
           </select>
+          {readOnlyFields.has("branch") && (
+            <span className="mt-1.5 block text-xs text-slate-500">Institution provided · Read-only</span>
+          )}
           {errors.branch && <span className="mt-1.5 block text-xs text-red-600">{errors.branch}</span>}
         </label>
         <Field label="UID / Roll Number" name="uid" value={form.uid} error={errors.uid ?? errors.rollNumber} onChange={update} />
@@ -216,8 +223,12 @@ export function ProfileForm({
           <select
             name="semester"
             value={form.semester}
+            disabled={readOnlyFields.has("semester")}
+            aria-readonly={readOnlyFields.has("semester") || undefined}
             onChange={(e) => update("semester", e.target.value)}
-            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+            className={`w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 ${
+              readOnlyFields.has("semester") ? "bg-slate-50 text-slate-700" : "bg-white"
+            }`}
           >
             <option value="">Select semester</option>
             {Array.from({ length: options?.maximumSemester ?? 8 }, (_, i) => i + 1).map((value) => (
@@ -226,6 +237,12 @@ export function ProfileForm({
               </option>
             ))}
           </select>
+          {readOnlyFields.has("semester") && (
+            <span className="mt-1.5 block text-xs text-slate-500">Institution provided · Read-only</span>
+          )}
+          {!existing && !readOnlyFields.has("semester") && (
+            <span className="mt-1.5 block text-xs text-slate-500">Assigned account semester applies on initial save.</span>
+          )}
           {errors.semester && <span className="mt-1.5 block text-xs text-red-600">{errors.semester}</span>}
         </label>
         <Field
@@ -287,8 +304,8 @@ export function ProfileForm({
           type="password"
           value={form.aadhaarNumber}
           error={errors.aadhaarNumber}
-          optional
-          placeholder={existing ? "Leave blank to keep the saved Aadhaar number" : "12-digit Aadhaar number (optional)"}
+          optional={Boolean(existing?.maskedAadhaar)}
+          placeholder={existing?.maskedAadhaar ? "Leave blank to keep the saved Aadhaar number" : "12-digit Aadhaar number"}
           onChange={update}
         />
       </FormSection>

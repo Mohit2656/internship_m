@@ -116,7 +116,7 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
       <p className="mt-3 font-semibold text-slate-900">
         {history.totals.presentDays} present{history.totals.absentDays > 0 ? ` · ${history.totals.absentDays} absent` : ""}
         {(history.totals.pendingDays ?? 0) > 0 ? ` · ${history.totals.pendingDays} pending review` : ""}
-        {history.totals.workingDays != null && history.totals.workingDays > 0 ? ` · ${history.totals.workingDays} scheduled working days` : ""}
+        {history.totals.workingDays != null && history.totals.workingDays > 0 ? ` · ${history.totals.workingDays * 2} expected submissions (${history.totals.workingDays} working days)` : ""}
         {history.totals.percentage != null ? ` (${history.totals.percentage.toFixed(1)}%)` : ""}
         {history.totals.approvedHolidayDays != null && history.totals.approvedHolidayDays > 0 ? ` · ${history.totals.approvedHolidayDays} Approved Holidays` : ""}
         {history.totals.approvedExtraWorkingDays != null && history.totals.approvedExtraWorkingDays > 0 ? ` · ${history.totals.approvedExtraWorkingDays} Extra Workdays` : ""}

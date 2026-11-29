@@ -5,11 +5,20 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { AxiosError } from "axios";
 import { ApiError, api } from "@/lib/api";
 import { formatDate, formatDateTime, openPrivateFile, privateFileErrorMessage } from "@/lib/monthly-progress";
-import { groupWeeklyStudents, InternshipWeek, WeeklyMonitoring, WeeklyOverview, WeeklyWarning, weeklyStatusLabel } from "@/lib/weekly-progress";
+import { groupWeeklyInternships, InternshipWeek, WeeklyMonitoring, WeeklyOverview, WeeklyWarning, weeklyStatusLabel } from "@/lib/weekly-progress";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 type Scope = "student" | "mentor" | "admin";
-const statusClass = (status: string) => status === "APPROVED" ? "bg-emerald-50 text-emerald-700" : status === "REJECTED" ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-700";
+const statusClass = (status: string) =>
+  status === "APPROVED"
+    ? "bg-emerald-50 text-emerald-700"
+    : status === "REJECTED"
+    ? "bg-red-50 text-red-700"
+    : status === "PENDING_MENTOR_REVIEW"
+    ? "bg-amber-50 text-amber-800"
+    : status === "AVAILABLE"
+    ? "bg-blue-50 text-blue-700"
+    : "bg-slate-100 text-slate-700";
 export function WeeklyProgress({ scope, internshipId }: { scope: Scope; internshipId?: number }) {
   const [weeks, setWeeks] = useState<InternshipWeek[]>([]);
   const [overview, setOverview] = useState<WeeklyOverview | null>(null);
@@ -25,7 +34,6 @@ export function WeeklyProgress({ scope, internshipId }: { scope: Scope; internsh
   const [search, setSearch] = useState("");
   const [warnings, setWarnings] = useState<WeeklyWarning[]>([]);
   const [filter, setFilter] = useState("");
-  const [manualWeekNumber, setManualWeekNumber] = useState<string>("");
   const [showSubmittedOnly, setShowSubmittedOnly] = useState(false);
   const actionPending = useRef(new Set<string>());
   useEffect(() => {
@@ -40,8 +48,15 @@ export function WeeklyProgress({ scope, internshipId }: { scope: Scope; internsh
     return () => { active = false; };
   }, [scope, internshipId]);
 
+  useEffect(() => {
+    if (!weeks.length || typeof window === "undefined") return;
+    if (/^#week-\d+$/.test(window.location.hash)) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }, [weeks]);
+
   function open(week: InternshipWeek, action: "submit" | "reject") {
-    setSelected({ week, action }); setManualWeekNumber(String(week.weekNumber)); setDescription(week.workDescription ?? ""); setReason(""); setReportPdf(null); setError(""); setNotice("");
+    setSelected({ week, action }); setDescription(week.workDescription ?? ""); setReason(""); setReportPdf(null); setError(""); setNotice("");
   }
   async function save(event?: FormEvent, approved?: InternshipWeek) {
     event?.preventDefault();
@@ -150,33 +165,36 @@ export function WeeklyProgress({ scope, internshipId }: { scope: Scope; internsh
                 visible.filter(w => w.submittedAt).map(record)
               )
             ) : (
-              visible.filter(w => w.active && (w.status === "AVAILABLE" || w.status === "REJECTED" || w.status === "PENDING_MENTOR_REVIEW" || w.status === "APPROVED")).map(record)
+              visible.filter(w => filter ? w.status === filter : w.active).map(record)
             )}
           </div>
         </div>
       ) : (
         <div className="mt-5 space-y-4">
-          {groupWeeklyStudents(visible).map(([studentId, entries]) => {
-            const submitted = entries.filter(w => w.submittedAt != null || w.submissionStatus === "SUBMITTED" || w.status === "PENDING_MENTOR_REVIEW" || w.status === "APPROVED" || w.status === "REJECTED");
+          {groupWeeklyInternships(visible).map(([, entries]) => {
+            const first = entries[0];
+            const displayed = filter
+              ? entries
+              : entries.filter(w => w.submittedAt != null || w.submissionStatus === "SUBMITTED" || w.status === "PENDING_MENTOR_REVIEW" || w.status === "APPROVED" || w.status === "REJECTED");
             return (
-              <details key={studentId} className="rounded-2xl border border-slate-200 bg-white p-5">
+              <details key={first.internshipId} className="rounded-2xl border border-slate-200 bg-white p-5">
                 <summary className="cursor-pointer font-bold">
-                  {entries[0].studentName}{" "}
+                  {first.studentName} · Internship {first.internshipNumber}{" "}
                   <span className="text-sm font-normal text-slate-500">
-                    {entries[0].uid ?? "UID unavailable"} · {entries.filter(w => w.active && w.status === "PENDING_MENTOR_REVIEW").length} pending review
+                    {first.uid ?? "UID unavailable"} · {entries.filter(w => w.active && w.status === "PENDING_MENTOR_REVIEW").length} pending review
                   </span>
                 </summary>
                 <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-                  <span>{entries[0].companyName}</span>
-                  <Link href={`/${scope}/students/${studentId}`} className="font-semibold text-blue-700 hover:underline">
+                  <span>{first.companyName}</span>
+                  <Link href={`/${scope}/students/${first.studentUserId}?slot=${first.internshipNumber}`} className="font-semibold text-blue-700 hover:underline">
                     View student profile
                   </Link>
                 </div>
                 <div className="mt-4 space-y-4">
-                  {submitted.length === 0 ? (
+                  {displayed.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">No weekly reports submitted yet.</p>
                   ) : (
-                    submitted.map(record)
+                    displayed.map(record)
                   )}
                 </div>
               </details>
@@ -185,19 +203,6 @@ export function WeeklyProgress({ scope, internshipId }: { scope: Scope; internsh
         </div>
       )}
     </>}
-    {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4"><form onSubmit={event => void save(event)} className="mx-auto my-8 max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-xl font-bold">{selected.action === "submit" ? "Weekly progress report" : "Reject weekly report"} · Week {selected.week.weekNumber}</h2>
-          {selected.action === "submit" && scope === "student" && (
-            <label className="mt-3 block text-sm font-semibold">
-              Weekly Report Number
-              <input
-                type="number"
-                min={1}
-                max={52}
-                value={manualWeekNumber}
-                onChange={e => setManualWeekNumber(e.target.value)}
-                className="input mt-1 block w-32"
-              />
-            </label>
-          )}<p className="mt-2 text-sm text-slate-500">{formatDate(selected.week.periodStart)} – {formatDate(selected.week.periodEnd)}</p>{selected.action === "submit" ? <><label className="mt-5 block text-sm font-semibold">Work performed during this week<textarea required maxLength={3000} rows={6} value={description} onChange={event => setDescription(event.target.value)} className="input mt-2"/></label><label className="mt-5 block text-sm font-semibold">Upload Report PDF <span className="font-normal text-slate-500">(optional)</span><input type="file" accept=".pdf,application/pdf" onChange={event => { const file=event.target.files?.[0]??null; if(file&&file.size>10*1024*1024){event.target.value="";setReportPdf(null);setError("Report PDFs must be 10 MiB or smaller.");}else{setReportPdf(file);setError("");} }} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>{selected.week.reportPdfOriginalName && !reportPdf && <p className="mt-2 text-xs text-slate-500">Existing PDF “{selected.week.reportPdfOriginalName}” will be kept unless you choose a replacement.</p>}</> : <label className="mt-5 block text-sm font-semibold">Rejection reason<textarea required maxLength={1000} rows={4} value={reason} onChange={event => setReason(event.target.value)} className="input mt-2"/></label>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-5 flex gap-3"><button disabled={busy || !(selected.action === "submit" ? description.trim() : reason.trim())} className="text-sm">{busy ? <LoadingSpinner label="Saving…"/> : selected.action === "submit" ? "Send for Review" : "Confirm Rejection"}</button><button type="button" data-button-variant="outline" disabled={busy} className="text-sm" onClick={() => setSelected(null)}>Cancel</button></div></form></div>}
+    {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4"><form onSubmit={event => void save(event)} className="mx-auto my-8 max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-xl font-bold">{selected.action === "submit" ? "Weekly progress report" : "Reject weekly report"} · Week {selected.week.weekNumber}</h2><p className="mt-2 text-sm text-slate-500">{formatDate(selected.week.periodStart)} – {formatDate(selected.week.periodEnd)}</p>{selected.action === "submit" ? <><label className="mt-5 block text-sm font-semibold">Work performed during this week<textarea required maxLength={3000} rows={6} value={description} onChange={event => setDescription(event.target.value)} className="input mt-2"/></label><label className="mt-5 block text-sm font-semibold">Upload Report PDF <span className="font-normal text-slate-500">(optional)</span><input type="file" accept=".pdf,application/pdf" onChange={event => { const file=event.target.files?.[0]??null; if(file&&file.size>10*1024*1024){event.target.value="";setReportPdf(null);setError("Report PDFs must be 10 MiB or smaller.");}else{setReportPdf(file);setError("");} }} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>{selected.week.reportPdfOriginalName && !reportPdf && <p className="mt-2 text-xs text-slate-500">Existing PDF “{selected.week.reportPdfOriginalName}” will be kept unless you choose a replacement.</p>}</> : <label className="mt-5 block text-sm font-semibold">Rejection reason<textarea required maxLength={1000} rows={4} value={reason} onChange={event => setReason(event.target.value)} className="input mt-2"/></label>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-5 flex gap-3"><button disabled={busy || !(selected.action === "submit" ? description.trim() : reason.trim())} className="text-sm">{busy ? <LoadingSpinner label="Saving…"/> : selected.action === "submit" ? "Send for Review" : "Confirm Rejection"}</button><button type="button" data-button-variant="outline" disabled={busy} className="text-sm" onClick={() => setSelected(null)}>Cancel</button></div></form></div>}
   </section>;
 }

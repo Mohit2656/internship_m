@@ -90,17 +90,19 @@ public class StudentAttendanceDirectoryService {
                     : (account != null && account.getUid() != null && !account.getUid().isBlank() && !account.getUid().contains("@")
                         ? account.getUid().trim() : null);
             List<InternshipDetails> owned=details.getOrDefault(student.getId(),List.of()).stream()
+                    .filter(i -> !i.isDeleted())
                     .sorted(Comparator.comparing(i->i.getOnboarding().getInternshipNumber())).toList();
+            String branchLabel = profile == null || profile.getBranch() == null ? null : profile.getBranch().getLabel();
             if(owned.isEmpty()) return java.util.stream.Stream.of(new StudentRow(student.getId(),null,null,authoritativeUid,
                     profile != null ? profile.getStudentName() : account == null ? null : account.getStudentName(),
-                    profile == null ? null : profile.getBranch().getLabel(), mentors.get(student.getId()),
+                    branchLabel, mentors.get(student.getId()),
                     null,"NOT_SECURED",totals(List.of()),reviewTotals(List.of())));
             return owned.stream().map(internship -> {
                 List<AttendanceRecord> scoped=records.getOrDefault(student.getId(),List.of()).stream()
                         .filter(r->r.getInternship()!=null && r.getInternship().getId().equals(internship.getId())).toList();
                 return new StudentRow(student.getId(),internship.getId(),(int)internship.getOnboarding().getInternshipNumber(),authoritativeUid,
                         profile != null ? profile.getStudentName() : account == null ? null : account.getStudentName(),
-                        profile == null ? null : profile.getBranch().getLabel(),mentors.get(student.getId()),internship.getCompanyName(),
+                        branchLabel,mentors.get(student.getId()),internship.getCompanyName(),
                         internship.getOnboarding().getWorkflowStatus().name(),totals(scoped,internship),reviewTotals(scoped));
             });
         }).toList();
@@ -174,23 +176,25 @@ public class StudentAttendanceDirectoryService {
             if (record.getDeletedAt() != null || record.isAutomaticAbsent()) continue;
             var curInternship = record.getInternship() != null ? record.getInternship() : internship;
             LocalDate date = record.getAttendanceDate();
+            LocalDate effectiveEnd = effectiveEndDate(curInternship);
             if (curInternship != null && curInternship.getStartDate() != null && date.isBefore(curInternship.getStartDate())) continue;
-            if (curInternship != null && curInternship.getEndDate() != null && date.isAfter(curInternship.getEndDate())) continue;
+            if (effectiveEnd != null && date.isAfter(effectiveEnd)) continue;
             if (date.isAfter(today)) continue;
             submittedDates.add(date);
         }
         long submittedDays = submittedDates.size();
 
-        // 2. Scheduled working days & calendar counts up to today
+        // 2. Scheduled working days & calendar counts up to today (capped at early termination if applicable)
         long workingDays = 0;
         long holidays = 0;
         long leaveDays = 0;
         long approvedHolidayDays = 0;
         long approvedExtraWorkingDays = 0;
         Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
-        if (internship != null && internship.getStartDate() != null && internship.getEndDate() != null
-                && !today.isBefore(internship.getStartDate())) {
-            LocalDate windowEnd = internship.getEndDate().isBefore(today) ? internship.getEndDate() : today;
+        LocalDate internshipEffectiveEnd = effectiveEndDate(internship);
+        if (internship != null && internship.getStartDate() != null && internshipEffectiveEnd != null
+                && !today.isBefore(internship.getStartDate()) && !internshipEffectiveEnd.isBefore(internship.getStartDate())) {
+            LocalDate windowEnd = internshipEffectiveEnd.isBefore(today) ? internshipEffectiveEnd : today;
             Long studentId = !records.isEmpty() && records.get(0).getStudent() != null
                     ? records.get(0).getStudent().getId()
                     : (internship.getOnboarding() != null && internship.getOnboarding().getStudent() != null
@@ -227,8 +231,9 @@ public class StudentAttendanceDirectoryService {
             LocalDate date = record.getAttendanceDate();
             var curInternship = record.getInternship() != null ? record.getInternship() : internship;
             if (curInternship == null) continue;
+            LocalDate curEffectiveEnd = effectiveEndDate(curInternship);
             if (date.isAfter(today) || (curInternship.getStartDate() != null && date.isBefore(curInternship.getStartDate()))
-                    || (curInternship.getEndDate() != null && date.isAfter(curInternship.getEndDate()))) continue;
+                    || (curEffectiveEnd != null && date.isAfter(curEffectiveEnd))) continue;
 
             // If date is an approved holiday, it must not be PRESENT or ABSENT
             boolean approvedHoliday = exceptions != null && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
@@ -284,6 +289,17 @@ public class StudentAttendanceDirectoryService {
         boolean configured = id != null && hybridConfiguredByInternship.computeIfAbsent(id,
                 policies::hasConfiguredHybridSchedule);
         return !configured;
+    }
+
+    private static LocalDate effectiveEndDate(InternshipDetails internship) {
+        if (internship == null) return null;
+        if (internship.isEarlyTerminated() && internship.getTerminatedAt() != null) {
+            LocalDate terminated = internship.getTerminatedAt().atZone(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate();
+            if (internship.getEndDate() == null || terminated.isBefore(internship.getEndDate())) {
+                return terminated;
+            }
+        }
+        return internship.getEndDate();
     }
 
     private static boolean isWorkingDay(InternshipDetails internship, LocalDate date) {
