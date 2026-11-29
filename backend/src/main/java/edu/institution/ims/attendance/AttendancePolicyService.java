@@ -82,8 +82,8 @@ public class AttendancePolicyService {
                     .map(entry -> new ResolvedAttendancePolicy(entry.getWorkMode(),
                             entry.getWorkMode() == HybridWorkMode.OFFICE
                                     ? AttendanceVerificationMethod.PHYSICAL : AttendanceVerificationMethod.REMOTE, true))
-                    .orElseGet(() -> new ResolvedAttendancePolicy(null,
-                            AttendanceVerificationMethod.UNAVAILABLE, false));
+                    .orElseGet(() -> new ResolvedAttendancePolicy(HybridWorkMode.OFFICE,
+                            AttendanceVerificationMethod.PHYSICAL, true));
             case COLLEGE_REPORTING -> new ResolvedAttendancePolicy(null,
                     AttendanceVerificationMethod.BASIC, true);
         };

@@ -65,7 +65,7 @@ public class AttendancePhotoUploadService {
         policies.requireAttendanceActive(internship, today);
         policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
         ResolvedAttendancePolicy resolvedPolicy = policies.resolve(internship, today);
-        if (resolvedPolicy != null && (resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.REMOTE
+        if (internship.getInternshipMode() != InternshipMode.HYBRID && resolvedPolicy != null && (resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.REMOTE
                 || resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.UNAVAILABLE)) {
             throw error(HttpStatus.CONFLICT, "ATTENDANCE_EVIDENCE_REQUIRED",
                     "Uploaded photo attendance is only permitted on office/geofence-verified workdays");
