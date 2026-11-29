@@ -171,11 +171,17 @@ final class DashboardReportWriter implements AutoCloseable {
             return instant(value).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX"));
         return DashboardReportRepository.text(value);
     }
-    private static Instant instant(Object value) {
+    private Instant instant(Object value) {
         if (value instanceof Timestamp timestamp) return timestamp.toInstant();
         if (value instanceof OffsetDateTime offset) return offset.toInstant();
         if (value instanceof Instant instant) return instant;
-        return Instant.parse(value.toString());
+        if (value instanceof java.sql.Date date) return date.toLocalDate().atStartOfDay(zone).toInstant();
+        if (value instanceof LocalDate localDate) return localDate.atStartOfDay(zone).toInstant();
+        String str = value.toString();
+        if (!str.contains("T") && str.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return LocalDate.parse(str).atStartOfDay(zone).toInstant();
+        }
+        return Instant.parse(str);
     }
     private void csvRow(List<String> values) throws IOException {
         csvRow(values, this.fields);

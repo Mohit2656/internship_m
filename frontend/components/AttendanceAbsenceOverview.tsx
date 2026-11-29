@@ -280,9 +280,14 @@ export function AttendanceAbsenceOverview({ role, sessionId }: { role: "ADMIN" |
             <td className="break-words p-3 font-semibold">
               <Link
                 href={`/${role.toLowerCase()}/students/${row.studentUserId}${role === "ADMIN" ? "?from=attendance" : ""}`}
-                className="text-slate-950 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-400"
+                className="text-slate-950 hover:text-blue-700 hover:underline dark:text-slate-100 dark:hover:text-blue-400 inline-flex items-center gap-2 flex-wrap"
               >
-                {row.studentName?.trim() || "Name unavailable"}{row.internshipNumber ? <span className="ml-2 text-xs text-blue-700">{internshipDisplayLabel(row.internshipNumber, dualInternshipStudents.has(row.studentUserId))}</span> : null}
+                <span>{row.studentName?.trim() || "Name unavailable"}</span>
+                {dualInternshipStudents.has(row.studentUserId) && row.internshipNumber ? (
+                  <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800">
+                    Internship {row.internshipNumber}
+                  </span>
+                ) : null}
               </Link>
             </td>
             <td className="break-words p-3 text-slate-600 dark:text-slate-400">{row.branch || "—"}</td>

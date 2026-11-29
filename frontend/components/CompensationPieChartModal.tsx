@@ -44,10 +44,11 @@ export function CompensationPieChartModal({
   const validSlices = slices.filter((s) => s.percentage > 0 || s.count > 0);
   const totalPercentage = validSlices.reduce((acc, s) => acc + s.percentage, 0);
 
-  // SVG Geometry
-  const size = 280;
+  // SVG Geometry - 260px provides an ideal balance with comfortable breathing room
+  const size = 260;
   const center = size / 2;
-  const radius = size * 0.42;
+  const radius = size * 0.42; // ~109.2px
+  const innerRadius = radius * 0.52; // ~56.8px cutout (diameter ~114px)
 
   let currentAngle = -Math.PI / 2; // start from top (12 o'clock)
 
@@ -80,6 +81,21 @@ export function CompensationPieChartModal({
       isFullCircle: false,
     };
   });
+
+  // Split label into lines if needed for optimal donut center readability
+  const formatCenterLabel = (label: string): string[] => {
+    const clean = String(label || "").trim();
+    if (!clean) return [];
+    if (clean.length <= 13) return [clean];
+    const words = clean.split(/\s+/);
+    if (words.length <= 1) return [clean.slice(0, 11) + "…"];
+    const mid = Math.ceil(words.length / 2);
+    const line1 = words.slice(0, mid).join(" ");
+    const line2 = words.slice(mid).join(" ");
+    return [line1, line2];
+  };
+
+  const centerLabelLines = formatCenterLabel(metricLabel);
 
   const handleDownload = async (format: "png" | "pdf") => {
     setExporting(format);
@@ -123,16 +139,16 @@ export function CompensationPieChartModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
+        className="relative w-full max-w-2xl sm:max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl dark:border-slate-800 dark:bg-slate-900 animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 shrink-0">
                 <svg
-                  className="h-4 w-4"
+                  className="h-4.5 w-4.5"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -157,7 +173,7 @@ export function CompensationPieChartModal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="modal-close-btn compact-btn rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors shrink-0"
           >
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -166,15 +182,15 @@ export function CompensationPieChartModal({
         </div>
 
         {/* Content */}
-        <div className="mt-6 flex flex-col md:flex-row items-center gap-6">
+        <div className="mt-6 flex flex-col md:flex-row items-center md:items-start gap-8">
           {/* Pie Chart SVG Area */}
-          <div className="relative flex flex-col items-center justify-center">
+          <div className="relative shrink-0 flex flex-col items-center justify-center">
             {validSlices.length === 0 ? (
               <div className="flex h-64 w-64 items-center justify-center rounded-full border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-400 text-center p-4">
                 No distribution data recorded for this metric in this academic session.
               </div>
             ) : (
-              <div className="relative">
+              <div className="relative flex items-center justify-center">
                 <svg
                   ref={svgRef}
                   width={size}
@@ -216,29 +232,62 @@ export function CompensationPieChartModal({
                       />
                     );
                   })}
-                  {/* Center badge */}
-                  <circle cx={center} cy={center} r={radius * 0.45} fill="white" className="dark:fill-slate-900" />
-                  <text
-                    x={center}
-                    y={center - 6}
-                    textAnchor="middle"
-                    className="text-[11px] font-medium fill-slate-500 dark:fill-slate-400"
-                  >
-                    {metricLabel}
-                  </text>
-                  <text
-                    x={center}
-                    y={center + 14}
-                    textAnchor="middle"
-                    className="text-xs font-bold fill-slate-900 dark:fill-slate-100"
-                  >
-                    {metricValue}
-                  </text>
+                  {/* Center badge cutout */}
+                  <circle cx={center} cy={center} r={innerRadius} fill="white" className="dark:fill-slate-900" />
+                  
+                  {/* Center text elements with clean multi-line SVG rendering */}
+                  {centerLabelLines.length === 1 ? (
+                    <>
+                      <text
+                        x={center}
+                        y={center - 7}
+                        textAnchor="middle"
+                        className="text-[11px] font-medium fill-slate-500 dark:fill-slate-400"
+                      >
+                        {centerLabelLines[0]}
+                      </text>
+                      <text
+                        x={center}
+                        y={center + 14}
+                        textAnchor="middle"
+                        className="text-sm font-bold fill-slate-900 dark:fill-slate-100"
+                      >
+                        {metricValue}
+                      </text>
+                    </>
+                  ) : (
+                    <>
+                      <text
+                        x={center}
+                        y={center - 14}
+                        textAnchor="middle"
+                        className="text-[10px] font-medium fill-slate-500 dark:fill-slate-400"
+                      >
+                        {centerLabelLines[0]}
+                      </text>
+                      <text
+                        x={center}
+                        y={center - 1}
+                        textAnchor="middle"
+                        className="text-[10px] font-medium fill-slate-500 dark:fill-slate-400"
+                      >
+                        {centerLabelLines[1]}
+                      </text>
+                      <text
+                        x={center}
+                        y={center + 17}
+                        textAnchor="middle"
+                        className="text-sm font-bold fill-slate-900 dark:fill-slate-100"
+                      >
+                        {metricValue}
+                      </text>
+                    </>
+                  )}
                 </svg>
 
                 {/* Interactive Tooltip Card */}
                 {hoveredSlice && (
-                  <div className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 w-max max-w-[240px] rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-lg dark:bg-slate-800 border border-slate-700/60 z-10 animate-in fade-in zoom-in-95">
+                  <div className="pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 w-max max-w-[260px] rounded-lg bg-slate-900 px-3 py-1.5 text-center text-xs text-white shadow-xl dark:bg-slate-800 border border-slate-700/60 z-20 animate-in fade-in zoom-in-95">
                     <p className="font-semibold">{hoveredSlice.label}</p>
                     <p className="text-[11px] text-slate-300">
                       {hoveredSlice.tooltipText || `${hoveredSlice.formattedValue} (${hoveredSlice.percentage}%)`}
@@ -250,11 +299,11 @@ export function CompensationPieChartModal({
           </div>
 
           {/* Legends and Metrics */}
-          <div className="w-full flex-1">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">
+          <div className="w-full min-w-0 flex-1">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2.5">
               Breakdown & Distribution
             </h4>
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
               {validSlices.map((slice) => {
                 const isHovered = hoveredSlice?.id === slice.id;
                 return (
@@ -262,26 +311,26 @@ export function CompensationPieChartModal({
                     key={slice.id}
                     onMouseEnter={() => setHoveredSlice(slice)}
                     onMouseLeave={() => setHoveredSlice(null)}
-                    className={`flex items-center justify-between gap-3 p-2 rounded-xl border text-xs transition-colors cursor-pointer ${
+                    className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border text-xs transition-colors cursor-pointer ${
                       isHovered
                         ? "border-blue-400 bg-blue-50/70 dark:border-blue-700 dark:bg-blue-950/40"
                         : "border-slate-100 bg-slate-50/50 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-850"
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <span
                         className="h-3 w-3 shrink-0 rounded-full"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      <span className="font-medium text-slate-800 dark:text-slate-200 text-xs">
                         {slice.label}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0 font-semibold">
-                      <span className="text-slate-900 dark:text-slate-100">
+                    <div className="flex items-center gap-2 shrink-0 font-semibold text-right">
+                      <span className="text-slate-900 dark:text-slate-100 text-xs">
                         {slice.formattedValue}
                       </span>
-                      <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                      <span className="rounded-md bg-white dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {slice.percentage}%
                       </span>
                     </div>
@@ -306,7 +355,7 @@ export function CompensationPieChartModal({
               type="button"
               disabled={exporting !== null || validSlices.length === 0}
               onClick={() => handleDownload("png")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-750 transition-colors"
+              className="modal-export-btn compact-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-750 transition-colors"
             >
               <svg className="h-3.5 w-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -317,7 +366,7 @@ export function CompensationPieChartModal({
               type="button"
               disabled={exporting !== null || validSlices.length === 0}
               onClick={() => handleDownload("pdf")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-750 transition-colors"
+              className="modal-export-btn compact-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-750 transition-colors"
             >
               <svg className="h-3.5 w-3.5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -329,7 +378,7 @@ export function CompensationPieChartModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-750 transition-colors"
+            className="modal-close-btn compact-btn rounded-xl border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-750 transition-colors"
           >
             Close
           </button>

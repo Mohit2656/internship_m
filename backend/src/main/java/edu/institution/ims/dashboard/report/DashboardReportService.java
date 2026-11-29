@@ -43,13 +43,13 @@ public class DashboardReportService {
         try {
             int total;
             try (DashboardReportWriter writer = new DashboardReportWriter(file, request.format(), fields, clock.getZone())) {
-                long afterId = 0;
+                int offset = 0;
                 while (true) {
-                    var rows = repository.page(scope, fields, afterId, 250);
+                    var rows = repository.page(scope, fields, offset, 250);
                     if (rows.isEmpty()) break;
                     repository.related(scope, fields, rows);
                     for (var row : rows) writer.row(row);
-                    afterId = ((Number) rows.get(rows.size() - 1).get("_id")).longValue();
+                    offset += rows.size();
                 }
                 total = writer.count(); Map<String, String> metadata = new LinkedHashMap<>();
                 metadata.put("Generated at", ZonedDateTime.now(clock).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX")) + " (" + clock.getZone() + ")");

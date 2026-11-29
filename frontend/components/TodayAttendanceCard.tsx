@@ -130,7 +130,13 @@ export function TodayAttendanceCard({
   const [submissionLocation, setSubmissionLocation] = useState<AttendanceLocationSample | null>(null);
   const [locationNotice, setLocationNotice] = useState("");
   const [locating, setLocating] = useState(false);
-  const [forceExtraWork, setForceExtraWork] = useState(false);
+  const [extraWorkByInternship, setExtraWorkByInternship] = useState<Record<number, boolean>>({});
+  const forceExtraWork = internshipId ? !!extraWorkByInternship[internshipId] : false;
+  const setForceExtraWork = (active: boolean) => {
+    if (internshipId) {
+      setExtraWorkByInternship(prev => ({ ...prev, [internshipId]: active }));
+    }
+  };
   const [holidayModalOpen, setHolidayModalOpen] = useState(false);
   const [holidayReason, setHolidayReason] = useState("");
   const [holidaySubmitting, setHolidaySubmitting] = useState(false);
@@ -202,9 +208,9 @@ export function TodayAttendanceCard({
       if (version !== statusVersionRef.current) return;
       setToday(attendanceResponse.data); setPolicy(policyResponse.data);
       if (policyResponse.data.internshipMode === "HYBRID") {
-        void api.get<HybridSchedule>("/student/internship/hybrid-schedule", {
-          params: { internshipId: internshipId ?? undefined },
-        }).then(response => { setSchedule(response.data); }).catch(() => { setSchedule(null); });
+        void api.get<HybridSchedule>("/student/internship/hybrid-schedule", { params: { internshipId: internshipId ?? undefined } })
+          .then(response => { if (version === statusVersionRef.current) setSchedule(response.data); })
+          .catch(() => { if (version === statusVersionRef.current) setSchedule(null); });
       } else {
         setSchedule(null);
       }
@@ -609,22 +615,25 @@ export function TodayAttendanceCard({
       setHolidayError("Please provide a reason for the company holiday.");
       return;
     }
+    const targetInternshipId = internshipId ?? (internships.length > 0 ? internships[0]?.id : null);
+    if (!targetInternshipId) {
+      setHolidayError("No active internship selected.");
+      return;
+    }
     setHolidaySubmitting(true);
     setHolidayError("");
     try {
       await api.post("/student/attendance/exceptions/holiday", {
-        internshipId: internshipId ?? undefined,
+        internshipId: targetInternshipId,
         date: today?.attendanceDate,
         reason: holidayReason.trim()
       });
       setHolidaySuccess("Company holiday request submitted. It is pending faculty mentor approval.");
       setHolidayModalOpen(false);
       setHolidayReason("");
-      if (internshipId) {
-        api.get<AttendancePolicy>("/student/attendance/today/policy", { params: { internshipId } })
-          .then(({ data }) => setPolicy(data))
-          .catch(() => {});
-      }
+      api.get<AttendancePolicy>("/student/attendance/today/policy", { params: { internshipId: targetInternshipId } })
+        .then(({ data }) => setPolicy(data))
+        .catch(() => {});
     } catch (cause: unknown) {
       const msg = (cause as AxiosError<ApiError>)?.response?.data?.message || "Failed to submit holiday request.";
       setHolidayError(msg);
@@ -659,7 +668,36 @@ export function TodayAttendanceCard({
   const locationCaptureControl = <div className="mt-4 text-sm text-slate-600"><button data-button-variant="text" type="button" disabled={submitting || locating} onClick={includeSubmissionLocation} className="hover:underline">{locating ? "Capturing submission location..." : poorAccuracy ? "Retry GPS capture" : "Capture submission location (required)"}</button><p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${policy.maxGpsAccuracyMeters} m or better.`}</p>{locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : ""}`}>{locationNotice}</p>}</div>;
   return (
     <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-7 lg:col-span-2">
-      {internships.length>1&&<label className="mb-5 block text-sm font-semibold">Attendance internship<select className="input mt-2" value={internshipId??""} onChange={e=>{const nextId=Number(e.target.value);const matched=internships.find(i=>i.id===nextId);if(matched?.internshipNumber===1||matched?.internshipNumber===2)setSelectedInternship(matched.internshipNumber);selectInternship(nextId);onInternshipChange?.(nextId);}}>{internships.map(i=><option key={i.id} value={i.id}>Internship {i.internshipNumber} — {i.companyName}</option>)}</select></label>}
+      {internships.length>1&&<label className="mb-5 block text-sm font-semibold">Attendance internship<select className="input mt-2" value={internshipId??""} onChange={e=>{
+        const newId = Number(e.target.value);
+        const matched = internships.find(i => i.id === newId);
+        if (matched?.internshipNumber === 1 || matched?.internshipNumber === 2) {
+          try {
+            localStorage.setItem("ims:selected-internship", String(matched.internshipNumber));
+          } catch {}
+        }
+        stopCamera();
+        setFlowOpen(false);
+        setError("");
+        setAiError("");
+        setSubmissionLocation(null);
+        setLocationNotice("");
+        setLocating(false);
+        setHolidayModalOpen(false);
+        setHolidayReason("");
+        setHolidayError("");
+        setHolidaySuccess("");
+        setUploadedPhotoFile(null);
+        setUploadedPhotoPreview("");
+        setPhoto(null);
+        setPhotoUrl("");
+        setDailyWorkSummary("");
+        setToday(null);
+        setPolicy(null);
+        setSchedule(null);
+        setLoading(true);
+        setInternshipId(newId);
+      }}>{internships.map(i=><option key={i.id} value={i.id}>Internship {i.internshipNumber} — {i.companyName}</option>)}</select></label>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Today&apos;s Attendance</p>
@@ -716,7 +754,11 @@ export function TodayAttendanceCard({
             );
           })}
         </div>
-      ) : !loading && isLifecycleEnded ? <p className="mt-3 text-sm text-slate-600">This internship concluded on {policy?.internshipEndDate}. Attendance is no longer active.</p> : !loading && isLifecycleNotStarted ? <p className="mt-3 text-sm text-slate-600">Attendance tracking starts on {policy?.internshipStartDate}.</p> : !loading && <p className="mt-3 text-sm text-slate-600">Submit up to 2 attendance records at any time during a working day in {today?.attendanceZone ?? "Asia/Kolkata"}. Every submission records your timestamp automatically.</p>}
+      ) : !loading && isLifecycleEnded ? <p className="mt-3 text-sm text-slate-600">This internship concluded on {policy?.internshipEndDate}. Attendance is no longer active.</p> : !loading && isLifecycleNotStarted ? <p className="mt-3 text-sm text-slate-600">Attendance tracking starts on {policy?.internshipStartDate}.</p> : null}
+      {!loading && attendance && !automatic && <AttendanceLocations evidence={attendance.evidence} />}
+      {!loading && attendance && !automatic && <LocationVerificationResult evidence={attendance.evidence} maxGpsAccuracyMeters={policy?.maxGpsAccuracyMeters}/>}
+      {!loading && attendance?.attendanceResult === "PENDING_MENTOR_REVIEW" && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Your evidence was saved and is pending mentor review. {attendance.evidence?.locationVerificationStatus && attendance.evidence.locationVerificationStatus !== "VERIFIED" && attendance.evidence.locationVerificationStatus !== "NOT_APPLICABLE" ? `Location issue: ${attendance.evidence.locationVerificationStatus.replaceAll("_", " ").toLowerCase()}.` : attendance.livenessStatus !== "VERIFIED" ? `Verification issue: ${attendance.evidence?.verificationReason?.replaceAll("_", " ").toLowerCase() || livenessLabel(attendance.livenessStatus)}.` : "A mandatory verification check requires review."}</p>}
+      {!loading && attendance?.acknowledgement && <p className="mt-3 text-sm text-slate-600">Viewed by mentor · {new Date(attendance.acknowledgement.seenAt).toLocaleString("en-IN", { timeZone: today?.attendanceZone })}</p>}
       {!loading && policy?.todayWorkMode && <p className="mt-3 text-sm font-semibold text-slate-700">Today&apos;s expected work mode: {policy.todayWorkMode === "OFFICE" ? "Office" : "Remote"}</p>}
       {!loading && policy?.internshipMode === "HYBRID" && schedule && <div className="mt-4 flex flex-wrap gap-2">{schedule.entries.map(entry => <span key={entry.dayOfWeek} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700">{entry.dayOfWeek.slice(0, 3)} · {entry.workMode === "OFFICE" ? "Office" : "Remote"}</span>)}</div>}
 
@@ -764,9 +806,20 @@ export function TodayAttendanceCard({
 
       {/* Extra Workday Confirmed Indicator */}
       {!loading && (forceExtraWork || policy?.approvedExtraWorkday) && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && (
-        <div className="mt-4 rounded-xl border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900">
-          <p className="font-semibold">Extra Workday Mode Active</p>
-          <p className="text-xs text-blue-800">You are submitting attendance for an extra workday outside your normal schedule. Valid attendance will be verified and counted.</p>
+        <div className="mt-4 rounded-xl border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-semibold">Extra Workday Mode Active</p>
+            <p className="text-xs text-blue-800">You are submitting attendance for an extra workday outside your normal schedule. Valid attendance will be verified and counted.</p>
+          </div>
+          {forceExtraWork && !policy?.approvedExtraWorkday && (
+            <button
+              type="button"
+              onClick={() => setForceExtraWork(false)}
+              className="rounded-lg border border-blue-300 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors"
+            >
+              Cancel extra workday
+            </button>
+          )}
         </div>
       )}
 

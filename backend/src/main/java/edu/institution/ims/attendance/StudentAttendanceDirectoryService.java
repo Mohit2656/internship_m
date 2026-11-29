@@ -215,6 +215,7 @@ public class StudentAttendanceDirectoryService {
             }
         }
 
+        Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
         // 1. Student actual submissions (non-automatic, non-deleted, within date
         // bounds)
         Set<LocalDate> submittedDates = new HashSet<>();
@@ -228,8 +229,6 @@ public class StudentAttendanceDirectoryService {
                     && date.isBefore(curInternship.getStartDate()))
                 continue;
             if (effectiveEnd != null && date.isAfter(effectiveEnd))
-                continue;
-            if (date.isAfter(today))
                 continue;
             submittedDates.add(date);
         }

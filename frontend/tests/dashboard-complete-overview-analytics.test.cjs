@@ -17,12 +17,12 @@ test("Overview Page: Every statistical card has detailed table and pie chart int
     'Section title="Company type"',
     'Section title="Internship mode"',
     'Section title="Internship outcomes"',
-    'Section title="Top companies by student count"',
   ];
 
   for (const s of sections) {
     assert.ok(content.includes(s), `Missing section: ${s}`);
   }
+  assert.ok(content.includes('Companies by student count'), 'Missing section: Companies by student count');
 
   // Verify OverviewDetailedTable is integrated across the dashboard
   assert.ok(content.includes("OverviewDetailedTable"), "Must render OverviewDetailedTable component");

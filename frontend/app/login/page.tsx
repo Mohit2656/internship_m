@@ -61,6 +61,10 @@ function LoginContent() {
     try {
       const { data } = await api.post<AuthUser>("/auth/login", { email, password, role: selectedOption.role });
       setUser(data);
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ims:show_login_notifications", "true");
+        sessionStorage.removeItem("ims:dashboard_notifications_shown");
+      }
       router.replace(destination(data));
     } catch (cause) {
       const response = (cause as AxiosError<ApiError>).response;

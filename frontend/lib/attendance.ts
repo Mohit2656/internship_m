@@ -67,6 +67,14 @@ export function isAutomaticAbsence(attendance: Attendance) {
   );
 }
 
+export function isAttendanceChangedByMentor(attendance: Attendance): boolean {
+  return Boolean(
+    attendance.review &&
+    attendance.review.reviewerId != null &&
+    (attendance.review.status === "APPROVED" || attendance.review.status === "REJECTED" || (attendance.review.revision ?? 0) > 0)
+  );
+}
+
 export function livenessLabel(status: LivenessStatus | undefined) {
   switch (status) {
     case "VERIFIED": return "Liveness verified";

@@ -35,8 +35,8 @@ public class NotificationService {
         String name=jdbc.queryForList("select coalesce(p.student_name,sa.student_name,u.email) from users u "
                 + "left join student_profiles p on p.user_id=u.id left join student_accounts sa on sa.user_id=u.id where u.id=?",
                 String.class,studentId).stream().findFirst().orElse("Student");
-        Long studentSession = jdbc.queryForList("select academic_session_id from users where id=?", Long.class, studentId)
-                .stream().findFirst().orElse(null);
+        List<Long> studentSessionList = jdbc.queryForList("select academic_session_id from users where id=?", Long.class, studentId);
+        Long studentSession = (studentSessionList != null && !studentSessionList.isEmpty()) ? studentSessionList.get(0) : null;
         for(Long coordinator:jdbc.queryForList("select id from users where role='ADMIN' and active=true order by id",Long.class))
             create(coordinator,key,type,title,"Student "+name+event,null,null,actionUrl,at,studentSession);
     }

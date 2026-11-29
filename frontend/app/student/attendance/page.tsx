@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { BackButton } from "@/components/BackButton";
@@ -12,6 +12,7 @@ import {
   Attendance,
   attendanceLabel,
   isAutomaticAbsence,
+  isAttendanceChangedByMentor,
   livenessLabel,
 } from "@/lib/attendance";
 import type { AttendanceTotals } from "@/components/AttendanceAbsenceOverview";
@@ -19,78 +20,66 @@ import { LocationVerificationResult } from "@/components/LocationVerificationRes
 import { AttendanceReviewFeedback } from "@/components/AttendanceReviewPanel";
 import { AttendanceLocations } from "@/components/AttendanceLocations";
 import { InternshipDetails } from "@/lib/internship-details";
+import { InternshipOnboarding } from "@/lib/internship-onboarding";
 import {
-  getSelectedInternship,
-  setSelectedInternship,
   getStatusBadgeClass,
   deriveInternshipStatus,
   InternshipStatusBadge,
 } from "@/lib/internship-selection";
 
-export default function StudentAttendancePage() {
-  const [activeTab, setActiveTab] = useState<1 | 2>(1);
-  const [internships, setInternships] = useState<InternshipDetails[]>([]);
+function formatWeekday(dateStr: string): string {
+  try {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (!y || !m || !d) return "";
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" }).format(date);
+  } catch {
+    return "";
+  }
+}
+
+interface InternshipAttendanceSectionProps {
+  internshipNumber: 1 | 2;
+  details: InternshipDetails | null;
+  onboarding: InternshipOnboarding | null;
+}
+
+function InternshipAttendanceSection({
+  internshipNumber,
+  details,
+  onboarding,
+}: InternshipAttendanceSectionProps) {
   const [records, setRecords] = useState<Attendance[]>([]);
   const [summary, setSummary] = useState<AttendanceTotals | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"ALL" | "PRESENT" | "ABSENT" | "PENDING">("ALL");
   const [dateSearch, setDateSearch] = useState("");
 
-  const details1 = internships.find((i) => i.internshipNumber === 1) ?? null;
-  const details2 = internships.find((i) => i.internshipNumber === 2) ?? null;
+  const status: InternshipStatusBadge = deriveInternshipStatus(details);
 
-  const status1: InternshipStatusBadge = deriveInternshipStatus(details1);
-  const status2: InternshipStatusBadge = deriveInternshipStatus(details2);
-
-  // Load available internships on mount
   useEffect(() => {
-    const requestedId =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("internshipId")
-        : null;
-    setActiveTab(getSelectedInternship());
-    api
-      .get<InternshipDetails[]>("/student/internship/all")
-      .then(({ data }) => {
-        setInternships(data);
-        if (requestedId) {
-          const matched = data.find((i) => String(i.id) === requestedId);
-          if (matched && (matched.internshipNumber === 1 || matched.internshipNumber === 2)) {
-            setActiveTab(matched.internshipNumber);
-            setSelectedInternship(matched.internshipNumber);
-          }
-        }
-      })
-      .catch(() => {});
-  }, []);
+    if (!details?.id) {
+      setRecords([]);
+      setSummary(null);
+      return;
+    }
 
-  // Fetch attendance records whenever activeTab or internships list changes
-  useEffect(() => {
     const abort = new AbortController();
     setLoading(true);
     setError("");
 
-    const targetInternship = activeTab === 1 ? details1 : details2;
-
-    if (!targetInternship) {
-      setRecords([]);
-      setSummary(null);
-      setLoading(false);
-      return;
-    }
-
     Promise.all([
       api
         .get<{ totals: AttendanceTotals }>("/student/attendance/summary", {
-          params: { internshipId: targetInternship.id },
+          params: { internshipId: details.id },
           signal: abort.signal,
         })
         .then(({ data }) => data.totals)
         .catch(() => null),
       api
         .get<Attendance[]>("/student/attendance", {
-          params: { internshipId: targetInternship.id },
+          params: { internshipId: details.id },
           signal: abort.signal,
         })
         .then(({ data }) => data),
@@ -109,7 +98,10 @@ export default function StudentAttendancePage() {
       })
       .catch((cause) => {
         if (!abort.signal.aborted) {
-          if (axios.isAxiosError(cause) && (cause.response?.status === 409 || cause.response?.status === 404)) {
+          if (
+            axios.isAxiosError(cause) &&
+            (cause.response?.status === 409 || cause.response?.status === 404)
+          ) {
             setRecords([]);
             setSummary(null);
           } else {
@@ -122,142 +114,142 @@ export default function StudentAttendancePage() {
       });
 
     return () => abort.abort();
-  }, [activeTab, details1?.id, details2?.id]);
+  }, [details?.id]);
 
-  function handleTabChange(tab: 1 | 2) {
-    setActiveTab(tab);
-    setSelectedInternship(tab);
-    setFilter("ALL");
-    setDateSearch("");
+  interface DayGroup {
+    date: string;
+    weekday: string;
+    records: Attendance[];
+    allPresent: boolean;
+    hasPresent: boolean;
+    hasAbsent: boolean;
+    hasPending: boolean;
   }
 
-  const totalRecordedDays = records.length;
-  const presentRecordCount = records.filter((r) => r.attendanceResult === "PRESENT").length;
-  const absentRecordCount = records.filter(
-    (r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r)
-  ).length;
-  const pendingRecordCount = records.filter(
-    (r) => r.attendanceResult === "PENDING_MENTOR_REVIEW"
-  ).length;
-
-  // Attendance summary counts - each daily submission counts individually (up to 2 per working day)
-  const presentCount = summary?.presentDays ?? presentRecordCount;
-  const absentCount = summary?.absentDays ?? absentRecordCount;
-  const pendingCount = summary?.pendingDays ?? pendingRecordCount;
-
-  const filtered = records.filter((record) => {
-    if (filter === "PRESENT" && record.attendanceResult !== "PRESENT") return false;
-    if (
-      filter === "ABSENT" &&
-      record.attendanceResult !== "ABSENT" &&
-      !isAutomaticAbsence(record)
-    )
-      return false;
-    if (
-      filter === "PENDING" &&
-      record.attendanceResult !== "PENDING_MENTOR_REVIEW"
-    )
-      return false;
-    if (dateSearch.trim() && !record.attendanceDate.includes(dateSearch.trim())) {
-      return false;
+  const dayGroups = useMemo<DayGroup[]>(() => {
+    const map = new Map<string, Attendance[]>();
+    for (const record of records) {
+      const date = record.attendanceDate;
+      const list = map.get(date) ?? [];
+      list.push(record);
+      map.set(date, list);
     }
-    return true;
-  });
 
-  const activeInternship = activeTab === 1 ? details1 : details2;
+    const groups: DayGroup[] = [];
+    for (const [date, list] of map.entries()) {
+      // Sort slot 1 first, then slot 2
+      list.sort(
+        (a, b) =>
+          (a.submissionSlot ?? 1) - (b.submissionSlot ?? 1) || a.id - b.id
+      );
+
+      const allPresent = list.every((r) => r.attendanceResult === "PRESENT");
+      const hasPresent = list.some((r) => r.attendanceResult === "PRESENT");
+      const hasAbsent = list.some(
+        (r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r)
+      );
+      const hasPending = list.some(
+        (r) => r.attendanceResult === "PENDING_MENTOR_REVIEW"
+      );
+
+      groups.push({
+        date,
+        weekday: formatWeekday(date),
+        records: list,
+        allPresent,
+        hasPresent,
+        hasAbsent,
+        hasPending,
+      });
+    }
+
+    // Sort descending by date
+    groups.sort((a, b) => b.date.localeCompare(a.date));
+    return groups;
+  }, [records]);
+
+  const totalRecordedDays = dayGroups.length;
+  const presentDaysCount = dayGroups.filter((g) => g.hasPresent).length;
+  const absentDaysCount = dayGroups.filter((g) => g.hasAbsent).length;
+  const pendingDaysCount = dayGroups.filter((g) => g.hasPending).length;
+
+  const presentCount = summary?.presentDays ?? presentDaysCount;
+  const absentCount = summary?.absentDays ?? absentDaysCount;
+  const pendingCount = summary?.pendingDays ?? pendingDaysCount;
+
+  const filteredDays = useMemo(() => {
+    return dayGroups.filter((group) => {
+      if (filter === "PRESENT" && !group.hasPresent) return false;
+      if (filter === "ABSENT" && !group.hasAbsent) return false;
+      if (filter === "PENDING" && !group.hasPending) return false;
+      if (dateSearch.trim() && !group.date.includes(dateSearch.trim())) return false;
+      return true;
+    });
+  }, [dayGroups, filter, dateSearch]);
 
   return (
-    <ProtectedRoute role="STUDENT">
-      <AppFrame>
-        <StudentCompletionGate mode="all" sectionTitle="Attendance History">
-          <main className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
-          <div className="mb-4">
-            <BackButton fallbackHref="/student/dashboard" fallbackLabel="Back to Dashboard" fixedFallback />
-          </div>
-
-          {/* Page Header */}
+    <section
+      id={`internship-section-${internshipNumber}`}
+      aria-labelledby={`internship-heading-${internshipNumber}`}
+      className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 shadow-xs"
+    >
+      {/* Section Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-100 text-blue-800 font-bold text-xs">
+            #{internshipNumber}
+          </span>
           <div>
-            <p className="text-sm font-semibold text-blue-700">Daily verification</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">
-              Attendance History
-            </h1>
-            <p className="mt-2 text-sm text-slate-600 max-w-2xl">
-              Review your complete daily attendance log, liveness checks, workplace GPS verification,
-              and mentor approval history.
-            </p>
+            <h2
+              id={`internship-heading-${internshipNumber}`}
+              className="text-lg sm:text-xl font-bold text-slate-900"
+            >
+              Internship {internshipNumber}
+              {details?.companyName ? ` — ${details.companyName}` : ""}
+            </h2>
           </div>
+        </div>
 
-          {/* Internship Tabs */}
-          {details2 && (
-            <div className="mt-6">
-              <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100/90 p-1 border border-slate-200/80 shadow-xs" role="tablist" aria-label="Internship attendance tabs">
-                <button
-                  id="tab-attendance-slot-1"
-                  role="tab"
-                  aria-selected={activeTab === 1}
-                  onClick={() => handleTabChange(1)}
-                  className={`segmented-tab flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
-                    activeTab === 1
-                      ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
-                      : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
-                  }`}
-                >
-                  <span>Internship 1</span>
-                  {details1 && (
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                      activeTab === 1 ? "border-blue-200 bg-blue-100 text-blue-800" : getStatusBadgeClass(status1)
-                    }`}>
-                      {status1}
-                    </span>
-                  )}
-                </button>
-                <button
-                  id="tab-attendance-slot-2"
-                  role="tab"
-                  aria-selected={activeTab === 2}
-                  onClick={() => handleTabChange(2)}
-                  className={`segmented-tab flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
-                    activeTab === 2
-                      ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
-                      : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
-                  }`}
-                >
-                  <span>Internship 2</span>
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                    activeTab === 2 ? "border-blue-200 bg-blue-100 text-blue-800" : getStatusBadgeClass(status2)
-                  }`}>
-                    {status2}
-                  </span>
-                </button>
-              </div>
-            </div>
-          )}
+        <span
+          className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${getStatusBadgeClass(
+            status
+          )}`}
+        >
+          {status}
+        </span>
+      </div>
 
+      {/* When details exist: Info banner, Stats cards, Filter bar & Table */}
+      {details ? (
+        <>
           {/* Active Internship Info banner */}
-          {activeInternship && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 border border-slate-200">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-semibold text-slate-900">{activeInternship.companyName}</span>
-                <span className="text-slate-300">•</span>
-                <span>{activeInternship.internshipModeLabel}</span>
-                <span className="text-slate-300">•</span>
-                <span>{activeInternship.startDate} to {activeInternship.endDate}</span>
-                {summary?.workingDays != null && (
-                  <>
-                    <span className="text-slate-300">•</span>
-                    <span className="font-semibold text-slate-700">
-                      {summary.workingDays * 2} Expected Submissions ({summary.workingDays} {summary.workingDays === 1 ? "Working Day" : "Working Days"})
-                      {summary.percentage != null ? ` · ${summary.percentage.toFixed(1)}% Present` : ""}
-                    </span>
-                  </>
-                )}
-              </div>
-              <span className="font-medium text-slate-500">Internship ID: {activeInternship.id}</span>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 border border-slate-200">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold text-slate-900">{details.companyName}</span>
+              <span className="text-slate-300">•</span>
+              <span>{details.internshipModeLabel}</span>
+              <span className="text-slate-300">•</span>
+              <span>
+                {details.startDate} to {details.endDate}
+              </span>
+              {summary?.workingDays != null && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-semibold text-slate-700">
+                    {summary.workingDays}{" "}
+                    {summary.workingDays === 1 ? "Working Day" : "Working Days"}
+                    {summary.percentage != null
+                      ? ` (${summary.percentage.toFixed(1)}% Present)`
+                      : ""}
+                  </span>
+                </>
+              )}
             </div>
-          )}
+            <span className="font-medium text-slate-500">Internship ID: {details.id}</span>
+          </div>
 
           {/* Attendance Stats Cards */}
-          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
             <div className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 sm:p-5">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 sm:text-xs">
                 Present Entries
@@ -287,224 +279,402 @@ export default function StudentAttendancePage() {
             </div>
           </div>
 
-          {/* Main Attendance Table Section */}
-          <section
-            id="daily-attendance"
-            className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm"
-          >
-            {/* Filter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
-              <div className="flex flex-wrap items-center gap-2">
+          {/* Filter Bar */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={filter === "ALL"}
+                onClick={() => setFilter("ALL")}
+                className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  filter === "ALL"
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                All ({totalRecordedDays})
+              </button>
+              <button
+                type="button"
+                aria-pressed={filter === "PRESENT"}
+                onClick={() => setFilter("PRESENT")}
+                className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  filter === "PRESENT"
+                    ? "bg-emerald-700 text-white"
+                    : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                }`}
+              >
+                Present ({presentCount})
+              </button>
+              <button
+                type="button"
+                aria-pressed={filter === "ABSENT"}
+                onClick={() => setFilter("ABSENT")}
+                className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  filter === "ABSENT"
+                    ? "bg-red-700 text-white"
+                    : "bg-red-50 text-red-800 hover:bg-red-100"
+                }`}
+              >
+                Absent ({absentCount})
+              </button>
+              {pendingCount > 0 && (
                 <button
                   type="button"
-                  aria-pressed={filter === "ALL"}
-                  onClick={() => setFilter("ALL")}
-                  className={`compact-btn transition-colors ${
-                    filter === "ALL"
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  aria-pressed={filter === "PENDING"}
+                  onClick={() => setFilter("PENDING")}
+                  className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    filter === "PENDING"
+                      ? "bg-amber-600 text-white"
+                      : "bg-amber-50 text-amber-800 hover:bg-amber-100"
                   }`}
                 >
-                  All ({totalRecordedDays})
+                  Pending Review ({pendingCount})
                 </button>
-                <button
-                  type="button"
-                  aria-pressed={filter === "PRESENT"}
-                  onClick={() => setFilter("PRESENT")}
-                  className={`compact-btn transition-colors ${
-                    filter === "PRESENT"
-                      ? "bg-emerald-700 text-white"
-                      : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                  }`}
-                >
-                  Present ({presentRecordCount})
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={filter === "ABSENT"}
-                  onClick={() => setFilter("ABSENT")}
-                  className={`compact-btn transition-colors ${
-                    filter === "ABSENT"
-                      ? "bg-red-700 text-white"
-                      : "bg-red-50 text-red-800 hover:bg-red-100"
-                  }`}
-                >
-                  Absent ({absentRecordCount})
-                </button>
-                {pendingRecordCount > 0 && (
-                  <button
-                    type="button"
-                    aria-pressed={filter === "PENDING"}
-                    onClick={() => setFilter("PENDING")}
-                    className={`compact-btn transition-colors ${
-                      filter === "PENDING"
-                        ? "bg-amber-600 text-white"
-                        : "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                    }`}
-                  >
-                    Pending Review ({pendingRecordCount})
-                  </button>
-                )}
-              </div>
-
-              <div className="flex w-full items-center gap-2 sm:w-auto">
-                <label className="sr-only" htmlFor="date-filter-input">
-                  Filter by date
-                </label>
-                <input
-                  id="date-filter-input"
-                  type="text"
-                  placeholder="Filter by date (YYYY-MM)"
-                  value={dateSearch}
-                  onChange={(e) => setDateSearch(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:w-56"
-                />
-                {dateSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setDateSearch("")}
-                    className="text-xs text-slate-500 hover:text-slate-800"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
+              )}
             </div>
 
-            {/* Error & Loading States */}
-            {error && (
-              <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
-                {error}
-              </p>
-            )}
-
-            {loading ? (
-              <p className="mt-6 text-sm text-slate-500">Loading attendance history…</p>
-            ) : !activeInternship ? (
-              <div className="py-12 text-center">
-                <p className="text-sm font-semibold text-slate-700">
-                  Internship {activeTab} Details Not Configured
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Attendance records will become available once Internship {activeTab} details are submitted and approved.
-                </p>
-                <Link
-                  href={`/student/internship/details${activeTab === 2 ? "?tab=2" : ""}`}
-                  className="ui-button mt-4 inline-block text-xs"
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <label className="sr-only" htmlFor={`date-filter-input-${internshipNumber}`}>
+                Filter by date
+              </label>
+              <input
+                id={`date-filter-input-${internshipNumber}`}
+                type="text"
+                placeholder="Filter by date (YYYY-MM)"
+                value={dateSearch}
+                onChange={(e) => setDateSearch(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:w-56"
+              />
+              {dateSearch && (
+                <button
+                  type="button"
+                  onClick={() => setDateSearch("")}
+                  className="text-xs text-slate-500 hover:text-slate-800"
                 >
-                  Go to Internship Details
-                </Link>
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="py-12 text-center">
-                <p className="text-sm font-semibold text-slate-700">No attendance records found</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {dateSearch || filter !== "ALL"
-                    ? "Try adjusting your filter or search query."
-                    : `Daily records for ${activeInternship.companyName} will appear as your attendance is logged.`}
-                </p>
-              </div>
-            ) : (
-              /* Horizontally scrollable attendance table */
-              <div className="mt-5 w-full overflow-x-auto">
-                <table className="w-full min-w-[800px] text-left text-sm text-slate-900 border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
-                      <th className="p-3 whitespace-nowrap">Date &amp; Slot</th>
-                      <th className="p-3">Status &amp; Verification</th>
-                      <th className="p-3 whitespace-nowrap">Submission Time</th>
-                      <th className="p-3">Location &amp; Liveness</th>
-                      <th className="p-3 whitespace-nowrap">Mentor Approval</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filtered.map((record) => {
-                      const isAbsent =
-                        record.attendanceResult === "ABSENT" || isAutomaticAbsence(record);
-                      const isPending =
-                        record.attendanceResult === "PENDING_MENTOR_REVIEW";
-                      const submittedAtText =
-                        !isAutomaticAbsence(record) && record.serverSubmittedAt
-                          ? new Intl.DateTimeFormat("en-IN", {
-                              dateStyle: "medium",
-                              timeStyle: "short",
-                              timeZone: "Asia/Kolkata",
-                            }).format(new Date(record.serverSubmittedAt))
-                          : null;
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
 
-                      return (
-                        <tr
-                          key={record.id}
-                          className="hover:bg-slate-50/50 transition-colors align-top"
-                        >
-                          <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">
-                            <span>{record.attendanceDate}</span>
-                            <span className="ml-2 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                              #{record.submissionSlot ?? 1}
-                            </span>
-                          </td>
-                          <td className="p-3">
-                            <span
-                              className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                isAbsent
-                                  ? "bg-red-50 text-red-700"
-                                  : isPending
-                                  ? "bg-amber-50 text-amber-800"
-                                  : "bg-emerald-50 text-emerald-800"
-                              }`}
-                            >
-                              {attendanceLabel(record)}
-                            </span>
-                            {record.attendanceResult === "PRESENT" && (
-                              <div className="mt-1">
-                                <LocationVerificationResult evidence={record.evidence} />
-                              </div>
+          {/* Error & Loading States */}
+          {error && (
+            <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          {loading ? (
+            <p className="mt-6 text-sm text-slate-500">Loading attendance history…</p>
+          ) : filteredDays.length === 0 ? (
+            <div className="py-10 text-center">
+              <p className="text-sm font-semibold text-slate-700">No attendance records found</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {dateSearch || filter !== "ALL"
+                  ? "Try adjusting your filter or search query."
+                  : `Daily records for ${details.companyName} will appear as your attendance is logged.`}
+              </p>
+            </div>
+          ) : (
+            /* Horizontally scrollable attendance table */
+            <div className="mt-4 w-full overflow-x-auto">
+              <table className="w-full min-w-[800px] text-left text-sm text-slate-900 border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500 bg-slate-50/75">
+                    <th className="p-3 whitespace-nowrap">Date</th>
+                    <th className="p-3 whitespace-nowrap">Slot</th>
+                    <th className="p-3">Status &amp; Verification</th>
+                    <th className="p-3 whitespace-nowrap">Submission Time</th>
+                    <th className="p-3">Location &amp; Liveness</th>
+                    <th className="p-3 whitespace-nowrap">Mentor Approval</th>
+                  </tr>
+                </thead>
+                {filteredDays.map((day) => {
+                  const daySummaryBadge = day.allPresent ? (
+                    <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                      {day.records.length > 1 ? "2/2 Present" : "Present"}
+                    </span>
+                  ) : day.hasPresent && day.hasAbsent ? (
+                    <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200">
+                      1/2 Present
+                    </span>
+                  ) : day.hasPending ? (
+                    <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 border border-amber-200">
+                      Pending
+                    </span>
+                  ) : (
+                    <span className="inline-block rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 border border-red-200">
+                      Absent
+                    </span>
+                  );
+
+                  return (
+                    <tbody
+                      key={day.date}
+                      className="border-b border-slate-200 hover:bg-slate-50/40 transition-colors"
+                    >
+                      {day.records.map((record, idx) => {
+                        const isAbsent =
+                          record.attendanceResult === "ABSENT" || isAutomaticAbsence(record);
+                        const isPending = record.attendanceResult === "PENDING_MENTOR_REVIEW";
+                        const isChangedByMentor = isAttendanceChangedByMentor(record);
+
+                        const submittedAtText =
+                          !isAutomaticAbsence(record) && record.serverSubmittedAt
+                            ? new Intl.DateTimeFormat("en-IN", {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                                timeZone: "Asia/Kolkata",
+                              }).format(new Date(record.serverSubmittedAt))
+                            : null;
+
+                        const isFirst = idx === 0;
+
+                        return (
+                          <tr
+                            key={record.id}
+                            className={`align-top ${!isFirst ? "border-t border-slate-100" : ""}`}
+                          >
+                            {isFirst && (
+                              <td
+                                rowSpan={day.records.length}
+                                className="p-3 font-semibold text-slate-900 whitespace-nowrap align-top border-r border-slate-100 bg-slate-50/30"
+                              >
+                                <div className="text-sm font-bold text-slate-900">{day.date}</div>
+                                <div className="text-xs text-slate-500 font-medium">{day.weekday}</div>
+                                <div className="mt-1.5">{daySummaryBadge}</div>
+                              </td>
                             )}
-                            {record.evidence?.dailyWorkSummary && (
-                              <p className="mt-2 max-w-sm whitespace-pre-wrap text-xs text-slate-600 italic">
-                                &ldquo;{record.evidence.dailyWorkSummary}&rdquo;
-                              </p>
-                            )}
-                          </td>
-                          <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
-                            {isAutomaticAbsence(record) ? (
-                              <span>Automatic — day elapsed</span>
-                            ) : record.submissionType === "AUTO_ABSENT" && record.attendanceResult === "PRESENT" ? (
-                              <span>Mentor override (no submission)</span>
-                            ) : (
-                              <>
-                                <span className="block font-medium text-slate-800">
-                                  {submittedAtText ?? "Submitted"}
+                            <td className="p-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold border ${
+                                  (record.submissionSlot ?? (idx + 1)) === 1
+                                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                }`}
+                              >
+                                Slot #{record.submissionSlot ?? (idx + 1)}
+                              </span>
+                            </td>
+                            <td className="p-3">
+                              {/* Present/Absent Badge with Mentor Change Indicator */}
+                              {isChangedByMentor ? (
+                                <div>
+                                  <span
+                                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold border ${
+                                      record.attendanceResult === "PRESENT"
+                                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                                        : "bg-red-100 text-red-800 border-red-300"
+                                    }`}
+                                  >
+                                    {record.attendanceResult === "PRESENT" ? "Present" : "Absent"}
+                                  </span>
+                                  <span
+                                    className={`block text-[11px] font-medium mt-0.5 ${
+                                      record.attendanceResult === "PRESENT"
+                                        ? "text-emerald-700"
+                                        : "text-red-700"
+                                    }`}
+                                  >
+                                    (changed by mentor)
+                                  </span>
+                                </div>
+                              ) : (
+                                <span
+                                  className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                    isAbsent
+                                      ? "bg-red-50 text-red-700"
+                                      : isPending
+                                      ? "bg-amber-50 text-amber-800"
+                                      : "bg-emerald-50 text-emerald-800"
+                                  }`}
+                                >
+                                  {attendanceLabel(record)}
                                 </span>
-                                <span className="mt-0.5 block text-[11px] text-slate-500">
-                                  Student submission
-                                </span>
-                              </>
-                            )}
-                          </td>
-                          <td className="p-3 text-xs text-slate-600">
-                            <span className="font-medium text-slate-700">
-                              {record.submissionType === "AUTO_ABSENT" && record.attendanceResult === "PRESENT"
-                                ? "Not applicable — mentor override"
-                                : livenessLabel(record.livenessStatus)}
-                            </span>
-                            {record.evidence && (
-                              <div className="mt-1">
-                                <AttendanceLocations evidence={record.evidence} />
-                              </div>
-                            )}
-                          </td>
-                          <td className="p-3 text-xs whitespace-nowrap">
-                            <AttendanceReviewFeedback record={record} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              )}
+
+                              {record.attendanceResult === "PRESENT" && (
+                                <div className="mt-1">
+                                  <LocationVerificationResult evidence={record.evidence} />
+                                </div>
+                              )}
+                              {record.evidence?.dailyWorkSummary && (
+                                <p className="mt-2 max-w-sm whitespace-pre-wrap text-xs text-slate-600 italic">
+                                  &ldquo;{record.evidence.dailyWorkSummary}&rdquo;
+                                </p>
+                              )}
+                            </td>
+                            <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
+                              {isAutomaticAbsence(record) ? (
+                                <span>Automatic — day elapsed</span>
+                              ) : (
+                                <>
+                                  <span className="block font-medium text-slate-800">
+                                    {submittedAtText ?? "Submitted"}
+                                  </span>
+                                  <span className="mt-0.5 block text-[11px] text-slate-500">
+                                    Student submission
+                                  </span>
+                                </>
+                              )}
+                            </td>
+                            <td className="p-3 text-xs text-slate-600">
+                              <span className="font-medium text-slate-700">
+                                {livenessLabel(record.livenessStatus)}
+                              </span>
+                              {record.evidence && (
+                                <div className="mt-1">
+                                  <AttendanceLocations evidence={record.evidence} />
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-3 text-xs whitespace-nowrap">
+                              <AttendanceReviewFeedback record={record} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  );
+                })}
+              </table>
+            </div>
+          )}
+        </>
+      ) : (
+        /* When details are pending: informative card */
+        <div className="mt-4 rounded-xl bg-slate-50 p-6 text-center border border-slate-200">
+          <p className="text-sm font-semibold text-slate-800">
+            Internship {internshipNumber} Details Pending
+          </p>
+          <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
+            {onboarding
+              ? `Your Internship ${internshipNumber} onboarding status is currently "${onboarding.workflowStatus.replace(
+                  /_/g,
+                  " "
+                )}". Daily attendance tracking will be activated once internship details are submitted.`
+              : `Attendance records will become available once Internship ${internshipNumber} details are finalized.`}
+          </p>
+          <div className="mt-4">
+            <Link
+              href={
+                internshipNumber === 2
+                  ? "/student/internship/second"
+                  : "/student/internship/details"
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <span>Provide Internship {internshipNumber} Details</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function StudentAttendancePage() {
+  const [internships, setInternships] = useState<InternshipDetails[]>([]);
+  const [onboarding1, setOnboarding1] = useState<InternshipOnboarding | null>(null);
+  const [onboarding2, setOnboarding2] = useState<InternshipOnboarding | null>(null);
+  const [loadingInitial, setLoadingInitial] = useState(true);
+
+  // Load available internships & onboarding records on mount
+  useEffect(() => {
+    Promise.all([
+      api
+        .get<InternshipDetails[]>("/student/internship/all")
+        .then(({ data }) => setInternships(data))
+        .catch(() => {}),
+      api
+        .get<InternshipOnboarding>("/student/internship-onboarding", {
+          params: { internshipNumber: 1 },
+        })
+        .then(({ data }) => setOnboarding1(data))
+        .catch(() => null),
+      api
+        .get<InternshipOnboarding>("/student/internship-onboarding", {
+          params: { internshipNumber: 2 },
+        })
+        .then(({ data }) => setOnboarding2(data))
+        .catch(() => null),
+    ]).finally(() => setLoadingInitial(false));
+  }, []);
+
+  const details1 = internships.find((i) => i.internshipNumber === 1) ?? null;
+  const details2 = internships.find((i) => i.internshipNumber === 2) ?? null;
+
+  const hasDualInternship = Boolean(
+    details2 || (onboarding2 && onboarding2.workflowStatus !== "NOT_SECURED")
+  );
+
+  return (
+    <ProtectedRoute role="STUDENT">
+      <AppFrame>
+        <StudentCompletionGate mode="all" sectionTitle="Attendance History">
+          <main className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+            <div className="mb-4">
+              <BackButton fallbackHref="/student/dashboard" fallbackLabel="Back to Dashboard" fixedFallback />
+            </div>
+
+            {/* Page Header */}
+            <div>
+              <p className="text-sm font-semibold text-blue-700">Daily verification</p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">
+                Attendance History
+              </h1>
+              <p className="mt-2 text-sm text-slate-600 max-w-2xl">
+                Review your complete daily attendance log, liveness checks, workplace GPS verification,
+                and mentor approval history.
+              </p>
+            </div>
+
+            {/* Quick jump navigation for dual internship students */}
+            {hasDualInternship && (
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500">Jump to section:</span>
+                <a
+                  href="#internship-section-1"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 hover:text-blue-700 transition-colors"
+                >
+                  <span>Internship 1</span>
+                  {details1?.companyName ? ` (${details1.companyName})` : ""}
+                  <span className="text-slate-400">↓</span>
+                </a>
+                <a
+                  href="#internship-section-2"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 hover:text-blue-700 transition-colors"
+                >
+                  <span>Internship 2</span>
+                  {details2?.companyName ? ` (${details2.companyName})` : ""}
+                  <span className="text-slate-400">↓</span>
+                </a>
               </div>
             )}
-          </section>
+
+            {loadingInitial ? (
+              <p className="mt-8 text-sm text-slate-500">Loading internship history…</p>
+            ) : (
+              <div className="space-y-8">
+                {/* SECTION 1: Internship 1 */}
+                <InternshipAttendanceSection
+                  internshipNumber={1}
+                  details={details1}
+                  onboarding={onboarding1}
+                />
+
+                {/* SECTION 2: Internship 2 (rendered if dual internship student) */}
+                {hasDualInternship && (
+                  <InternshipAttendanceSection
+                    internshipNumber={2}
+                    details={details2}
+                    onboarding={onboarding2}
+                  />
+                )}
+              </div>
+            )}
           </main>
         </StudentCompletionGate>
       </AppFrame>

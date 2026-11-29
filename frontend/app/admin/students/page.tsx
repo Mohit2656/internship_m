@@ -45,6 +45,8 @@ function StudentRowActions({
   onDeleted: (result: StudentDeletionResult) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
+  const [deleteStudentOpen, setDeleteStudentOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -93,24 +95,48 @@ function StudentRowActions({
           >
             View Attendance
           </button>
-          <div onClick={() => setOpen(false)}>
-            <ResetPasswordButton
-              userId={student.id}
-              name={student.studentName ?? student.loginEmail}
-              email={student.loginEmail}
-              className="dropdown-item-btn"
-            />
-          </div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setResetPasswordOpen(true);
+            }}
+            className="dropdown-item-btn"
+          >
+            Reset Password
+          </button>
           <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
-          <div onClick={() => setOpen(false)}>
-            <DeleteStudentButton
-              student={student}
-              onDeleted={onDeleted}
-              className="dropdown-item-btn text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-            />
-          </div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setDeleteStudentOpen(true);
+            }}
+            className="dropdown-item-btn text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+          >
+            Delete Student
+          </button>
         </div>
       )}
+
+      {/* Render modals at row level so they remain mounted and open when the dropdown closes */}
+      <ResetPasswordButton
+        userId={student.id}
+        name={student.studentName ?? student.loginEmail}
+        email={student.loginEmail}
+        showTrigger={false}
+        isOpen={resetPasswordOpen}
+        onOpenChange={setResetPasswordOpen}
+      />
+      <DeleteStudentButton
+        student={student}
+        onDeleted={onDeleted}
+        showTrigger={false}
+        isOpen={deleteStudentOpen}
+        onOpenChange={setDeleteStudentOpen}
+      />
     </div>
   );
 }
@@ -213,7 +239,7 @@ function StudentDirectory() {
     <ProtectedRoute role="ADMIN">
       <AppFrame>
         <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-          <BackButton fallbackHref="/admin/dashboard" fallbackLabel="Back to dashboard" />
+          <BackButton fallbackHref="/admin/dashboard" fallbackLabel="Back to dashboard" fixedFallback={true} />
 
           {/* Heading area matching Mentor Assigned Students reference */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
