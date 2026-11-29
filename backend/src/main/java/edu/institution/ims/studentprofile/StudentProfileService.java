@@ -11,6 +11,11 @@ import java.util.ArrayList;
 
 @Service
 public class StudentProfileService {
+    public static final String DEFAULT_INTERNSHIP_COORDINATOR_NAME = "Dr. Pallavi Wankhede";
+    public static final String DEFAULT_INTERNSHIP_COORDINATOR_CONTACT = "+91 9970425086";
+    public static final String DEFAULT_CDC_COORDINATOR_NAME = "Prof. Dhirajkumar Gupta";
+    public static final String DEFAULT_CDC_COORDINATOR_CONTACT = "+91 80872 19909";
+
     private final StudentProfileRepository profiles;
     private final UserRepository users;
     private final StudentAccountRepository accounts;
@@ -48,7 +53,16 @@ public class StudentProfileService {
         String name = profile != null ? profile.getStudentName() : (account != null ? clean(account.getStudentName()) : null);
         String uid = profile != null ? profile.getUid() : (account != null ? clean(account.getUid()) : null);
         String email = profile != null ? profile.getInstituteEmail() : user.getEmail();
-        return new ProfilePrefillResponse(name, uid, email, branch.name(), branch.getLabel(), semester, mentor.name(), mentor.contact(), readOnlyFields);
+        String internshipCoordinatorName = profile != null && hasText(profile.getInternshipCoordinatorName())
+                ? profile.getInternshipCoordinatorName() : DEFAULT_INTERNSHIP_COORDINATOR_NAME;
+        String internshipCoordinatorContact = profile != null && hasText(profile.getInternshipCoordinatorContact())
+                ? profile.getInternshipCoordinatorContact() : DEFAULT_INTERNSHIP_COORDINATOR_CONTACT;
+        String cdcCoordinatorName = profile != null && hasText(profile.getCdcCoordinatorName())
+                ? profile.getCdcCoordinatorName() : DEFAULT_CDC_COORDINATOR_NAME;
+        String cdcCoordinatorContact = profile != null && hasText(profile.getCdcCoordinatorContact())
+                ? profile.getCdcCoordinatorContact() : DEFAULT_CDC_COORDINATOR_CONTACT;
+        return new ProfilePrefillResponse(name, uid, email, branch.name(), branch.getLabel(), semester, mentor.name(), mentor.contact(),
+                internshipCoordinatorName, internshipCoordinatorContact, cdcCoordinatorName, cdcCoordinatorContact, readOnlyFields);
     }
 
     @Transactional
@@ -88,12 +102,24 @@ public class StudentProfileService {
         MentorDetails mentor = mentorDetails(user.getId());
         String facultyMentorName = mentor.name() != null ? mentor.name() : nullable(request.facultyMentorName());
         String facultyMentorContact = mentor.contact() != null ? mentor.contact() : nullable(request.facultyMentorContact());
+        String internshipCoordinatorName = request.internshipCoordinatorName() != null && !request.internshipCoordinatorName().isBlank()
+                ? clean(request.internshipCoordinatorName())
+                : DEFAULT_INTERNSHIP_COORDINATOR_NAME;
+        String internshipCoordinatorContact = request.internshipCoordinatorContact() != null && !request.internshipCoordinatorContact().isBlank()
+                ? clean(request.internshipCoordinatorContact())
+                : DEFAULT_INTERNSHIP_COORDINATOR_CONTACT;
+        String cdcCoordinatorName = request.cdcCoordinatorName() != null && !request.cdcCoordinatorName().isBlank()
+                ? clean(request.cdcCoordinatorName())
+                : DEFAULT_CDC_COORDINATOR_NAME;
+        String cdcCoordinatorContact = request.cdcCoordinatorContact() != null && !request.cdcCoordinatorContact().isBlank()
+                ? clean(request.cdcCoordinatorContact())
+                : DEFAULT_CDC_COORDINATOR_CONTACT;
 
         profile.apply(studentName, branch, uid, uid, nullable(request.permanentAddress()), nullable(request.currentAddress()),
                 nullable(email(request.personalEmail())), instituteEmail, nullable(request.phoneNumber()), nullable(request.guardianName()), nullable(request.guardianContact()),
                 nullable(request.emergencyContact()), nullable(request.bloodGroup()), facultyMentorName, facultyMentorContact,
-                nullable(request.internshipCoordinatorName()), nullable(request.internshipCoordinatorContact()), nullable(request.cdcCoordinatorName()),
-                nullable(request.cdcCoordinatorContact()), nullable(request.academicYear()), semester);
+                internshipCoordinatorName, internshipCoordinatorContact, cdcCoordinatorName,
+                cdcCoordinatorContact, nullable(request.academicYear()), semester);
         profile.setCurrentCgpa(request.currentCgpa());
 
         String aadhaar = normalizedAadhaar(request.aadhaarNumber());
@@ -179,19 +205,27 @@ public class StudentProfileService {
 
         String internshipCoordinatorName = request.internshipCoordinatorName() != null && !request.internshipCoordinatorName().isBlank()
                 ? clean(request.internshipCoordinatorName())
-                : profile.getInternshipCoordinatorName();
+                : (profile.getInternshipCoordinatorName() != null && !profile.getInternshipCoordinatorName().isBlank()
+                        ? profile.getInternshipCoordinatorName()
+                        : DEFAULT_INTERNSHIP_COORDINATOR_NAME);
 
         String internshipCoordinatorContact = request.internshipCoordinatorContact() != null && !request.internshipCoordinatorContact().isBlank()
                 ? clean(request.internshipCoordinatorContact())
-                : profile.getInternshipCoordinatorContact();
+                : (profile.getInternshipCoordinatorContact() != null && !profile.getInternshipCoordinatorContact().isBlank()
+                        ? profile.getInternshipCoordinatorContact()
+                        : DEFAULT_INTERNSHIP_COORDINATOR_CONTACT);
 
         String cdcCoordinatorName = request.cdcCoordinatorName() != null && !request.cdcCoordinatorName().isBlank()
                 ? clean(request.cdcCoordinatorName())
-                : profile.getCdcCoordinatorName();
+                : (profile.getCdcCoordinatorName() != null && !profile.getCdcCoordinatorName().isBlank()
+                        ? profile.getCdcCoordinatorName()
+                        : DEFAULT_CDC_COORDINATOR_NAME);
 
         String cdcCoordinatorContact = request.cdcCoordinatorContact() != null && !request.cdcCoordinatorContact().isBlank()
                 ? clean(request.cdcCoordinatorContact())
-                : profile.getCdcCoordinatorContact();
+                : (profile.getCdcCoordinatorContact() != null && !profile.getCdcCoordinatorContact().isBlank()
+                        ? profile.getCdcCoordinatorContact()
+                        : DEFAULT_CDC_COORDINATOR_CONTACT);
 
         String academicYear = request.academicYear() != null && !request.academicYear().isBlank()
                 ? clean(request.academicYear())
@@ -334,6 +368,10 @@ public class StudentProfileService {
 
     public static StudentProfileResponse response(StudentProfile p) {
         ProfileStatus status = isComplete(p) ? ProfileStatus.COMPLETE : ProfileStatus.INCOMPLETE;
+        String internshipCoordinatorName = hasText(p.getInternshipCoordinatorName()) ? p.getInternshipCoordinatorName() : DEFAULT_INTERNSHIP_COORDINATOR_NAME;
+        String internshipCoordinatorContact = hasText(p.getInternshipCoordinatorContact()) ? p.getInternshipCoordinatorContact() : DEFAULT_INTERNSHIP_COORDINATOR_CONTACT;
+        String cdcCoordinatorName = hasText(p.getCdcCoordinatorName()) ? p.getCdcCoordinatorName() : DEFAULT_CDC_COORDINATOR_NAME;
+        String cdcCoordinatorContact = hasText(p.getCdcCoordinatorContact()) ? p.getCdcCoordinatorContact() : DEFAULT_CDC_COORDINATOR_CONTACT;
         return new StudentProfileResponse(p.getId(), p.getStudentName(),
                 p.getBranch() == null ? null : p.getBranch().name(),
                 p.getBranch() == null ? null : p.getBranch().getLabel(),
@@ -342,8 +380,8 @@ public class StudentProfileService {
                 p.getGuardianContact(), p.getEmergencyContact(), p.getBloodGroup(),
                 p.getAadhaarLastFour() == null ? null : "XXXX XXXX " + p.getAadhaarLastFour(),
                 p.getFacultyMentorName(), p.getFacultyMentorContact(),
-                p.getInternshipCoordinatorName(), p.getInternshipCoordinatorContact(),
-                p.getCdcCoordinatorName(), p.getCdcCoordinatorContact(),
+                internshipCoordinatorName, internshipCoordinatorContact,
+                cdcCoordinatorName, cdcCoordinatorContact,
                 p.getAcademicYear(), p.getSemester(), p.getCurrentCgpa(),
                 status, p.getCreatedAt(), p.getUpdatedAt());
     }

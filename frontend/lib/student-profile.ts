@@ -43,6 +43,10 @@ export type ProfilePrefill = {
   semester: number | null;
   facultyMentorName: string | null;
   facultyMentorContact: string | null;
+  internshipCoordinatorName?: string | null;
+  internshipCoordinatorContact?: string | null;
+  cdcCoordinatorName?: string | null;
+  cdcCoordinatorContact?: string | null;
   readOnlyFields: Array<keyof ProfileFormData>;
 };
 
@@ -72,6 +76,13 @@ export type ProfileFormData = {
   currentCgpa: string;
 };
 
+export const DEFAULT_COORDINATOR_DETAILS = {
+  internshipCoordinatorName: "Dr. Pallavi Wankhede",
+  internshipCoordinatorContact: "+91 9970425086",
+  cdcCoordinatorName: "Prof. Dhirajkumar Gupta",
+  cdcCoordinatorContact: "+91 80872 19909",
+} as const;
+
 export const emptyProfile: ProfileFormData = {
   studentName: "",
   branch: "",
@@ -89,10 +100,10 @@ export const emptyProfile: ProfileFormData = {
   aadhaarNumber: "",
   facultyMentorName: "",
   facultyMentorContact: "",
-  internshipCoordinatorName: "",
-  internshipCoordinatorContact: "",
-  cdcCoordinatorName: "",
-  cdcCoordinatorContact: "",
+  internshipCoordinatorName: DEFAULT_COORDINATOR_DETAILS.internshipCoordinatorName,
+  internshipCoordinatorContact: DEFAULT_COORDINATOR_DETAILS.internshipCoordinatorContact,
+  cdcCoordinatorName: DEFAULT_COORDINATOR_DETAILS.cdcCoordinatorName,
+  cdcCoordinatorContact: DEFAULT_COORDINATOR_DETAILS.cdcCoordinatorContact,
   academicYear: "",
   semester: "",
   currentCgpa: "",
@@ -118,10 +129,10 @@ export function initialProfileForm(existing?: StudentProfile, institutional?: Pr
       aadhaarNumber: "",
       facultyMentorName: existing.facultyMentorName ?? institutional?.facultyMentorName ?? "",
       facultyMentorContact: existing.facultyMentorContact ?? institutional?.facultyMentorContact ?? "",
-      internshipCoordinatorName: existing.internshipCoordinatorName ?? "",
-      internshipCoordinatorContact: existing.internshipCoordinatorContact ?? "",
-      cdcCoordinatorName: existing.cdcCoordinatorName ?? "",
-      cdcCoordinatorContact: existing.cdcCoordinatorContact ?? "",
+      internshipCoordinatorName: existing.internshipCoordinatorName || institutional?.internshipCoordinatorName || DEFAULT_COORDINATOR_DETAILS.internshipCoordinatorName,
+      internshipCoordinatorContact: existing.internshipCoordinatorContact || institutional?.internshipCoordinatorContact || DEFAULT_COORDINATOR_DETAILS.internshipCoordinatorContact,
+      cdcCoordinatorName: existing.cdcCoordinatorName || institutional?.cdcCoordinatorName || DEFAULT_COORDINATOR_DETAILS.cdcCoordinatorName,
+      cdcCoordinatorContact: existing.cdcCoordinatorContact || institutional?.cdcCoordinatorContact || DEFAULT_COORDINATOR_DETAILS.cdcCoordinatorContact,
       academicYear: existing.academicYear ?? "",
       semester: existing.semester != null ? String(existing.semester) : institutional?.semester != null ? String(institutional.semester) : "",
       currentCgpa: existing.currentCgpa == null ? "" : String(existing.currentCgpa),
@@ -137,6 +148,10 @@ export function initialProfileForm(existing?: StudentProfile, institutional?: Pr
     semester: institutional?.semester == null ? "" : String(institutional.semester),
     facultyMentorName: institutional?.facultyMentorName ?? "",
     facultyMentorContact: institutional?.facultyMentorContact ?? "",
+    internshipCoordinatorName: institutional?.internshipCoordinatorName || DEFAULT_COORDINATOR_DETAILS.internshipCoordinatorName,
+    internshipCoordinatorContact: institutional?.internshipCoordinatorContact || DEFAULT_COORDINATOR_DETAILS.internshipCoordinatorContact,
+    cdcCoordinatorName: institutional?.cdcCoordinatorName || DEFAULT_COORDINATOR_DETAILS.cdcCoordinatorName,
+    cdcCoordinatorContact: institutional?.cdcCoordinatorContact || DEFAULT_COORDINATOR_DETAILS.cdcCoordinatorContact,
   };
 }
 

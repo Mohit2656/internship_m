@@ -175,3 +175,11 @@ test("existing values and identifiers remain intact when account prefill differs
   assert.equal(h.requests[0].payload.semester, 8);
   assert.equal(h.requests[0].payload.aadhaarNumber, "");
 });
+
+test("coordinator details are prefilled by default with Dr. Pallavi Wankhede and Prof. Dhirajkumar Gupta", () => {
+  const h = harness(imported);
+  assert.equal(h.input("internshipCoordinatorName").props.value, "Dr. Pallavi Wankhede");
+  assert.equal(h.input("internshipCoordinatorContact").props.value, "+91 9970425086");
+  assert.equal(h.input("cdcCoordinatorName").props.value, "Prof. Dhirajkumar Gupta");
+  assert.equal(h.input("cdcCoordinatorContact").props.value, "+91 80872 19909");
+});
