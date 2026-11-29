@@ -107,7 +107,7 @@ export function LoginNotificationModal() {
             type="button"
             onClick={() => setIsOpen(false)}
             aria-label="Close notification popup"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 transition-colors"
+            className="modal-close-btn flex h-8 w-8 items-center justify-center rounded-lg border-0 bg-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <svg
               className="h-5 w-5"
@@ -196,7 +196,7 @@ export function LoginNotificationModal() {
               <button
                 type="button"
                 onClick={markAllRead}
-                className="text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                className="plain-link-btn text-xs font-semibold text-blue-700 hover:underline dark:text-blue-400"
               >
                 Mark all as read
               </button>
@@ -206,14 +206,14 @@ export function LoginNotificationModal() {
             <Link
               href={`/${role}/notifications`}
               onClick={() => setIsOpen(false)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="compact-btn border border-[#1d4ed8] bg-[#eff6ff] text-[#1d4ed8] hover:border-[#1d4ed8] hover:bg-[#dbeafe] hover:text-[#1e3a8a] dark:border-[#80b7ff] dark:bg-[#182c48] dark:text-[#80b7ff] dark:hover:bg-[#243f62] dark:hover:text-[#dbeafe]"
             >
               View all
             </Link>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+              className="compact-btn border border-[#1d4ed8] bg-[#114f87] text-white hover:border-[#1e40af] hover:bg-[#1e40af] active:border-[#1e3a8a] active:bg-[#1e3a8a] dark:border-[#60a5fa] dark:bg-[#1d4ed8] dark:hover:border-[#3b82f6] dark:hover:bg-[#1e40af]"
             >
               Got it
             </button>

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 require("./register-tsx.cjs");
-const { captureAttendanceLocation, validReportedAccuracy } = require("../lib/attendance-location.ts");
+const { captureAttendanceLocation, displayedGpsAccuracyLimit, validReportedAccuracy } = require("../lib/attendance-location.ts");
 
 function harness(t, maximumAccuracy = 100) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -81,4 +81,11 @@ test("cancel clears scheduled retries and ignores in-flight callbacks", t => {
 test("remote work retains its existing no-geofence accuracy policy", t => {
   const h = harness(t, null); h.requests[0].success(h.position(2000));
   assert.equal(h.results[0].reason, "CAPTURED"); assert.equal(h.results[0].sample.accuracy, 2000);
+});
+
+test("displayed GPS accuracy cap shows 200 m while background limit accepts up to 1 km", t => {
+  assert.equal(displayedGpsAccuracyLimit(1000), 200);
+  assert.equal(displayedGpsAccuracyLimit(80), 80);
+  const h = harness(t, 1000); h.requests[0].success(h.position(850));
+  assert.equal(h.results[0].reason, "CAPTURED"); assert.equal(h.results[0].sample.accuracy, 850);
 });

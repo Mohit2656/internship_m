@@ -6,8 +6,13 @@ ADD COLUMN IF NOT EXISTS academic_session_id BIGINT REFERENCES academic_sessions
 
 CREATE INDEX IF NOT EXISTS idx_opportunities_academic_session ON opportunities(academic_session_id);
 
--- Populate existing opportunities with the first/active academic session (id = 1)
-UPDATE opportunities SET academic_session_id = 1 WHERE academic_session_id IS NULL;
+-- Populate existing opportunities with the active or earliest academic session
+UPDATE opportunities
+SET academic_session_id = COALESCE(
+    (SELECT active_session_id FROM academic_session_settings WHERE id = 1),
+    (SELECT MIN(id) FROM academic_sessions)
+)
+WHERE academic_session_id IS NULL;
 
 -- 2. Second internship requests session isolation
 ALTER TABLE second_internship_requests 
@@ -15,9 +20,13 @@ ADD COLUMN IF NOT EXISTS academic_session_id BIGINT REFERENCES academic_sessions
 
 CREATE INDEX IF NOT EXISTS idx_second_internship_requests_session ON second_internship_requests(academic_session_id);
 
--- Populate existing requests from the student's assigned session or fallback to 1
+-- Populate existing requests from the student's assigned session or fallback to active/earliest session
 UPDATE second_internship_requests r
-SET academic_session_id = COALESCE(u.academic_session_id, 1)
+SET academic_session_id = COALESCE(
+    u.academic_session_id,
+    (SELECT active_session_id FROM academic_session_settings WHERE id = 1),
+    (SELECT MIN(id) FROM academic_sessions)
+)
 FROM users u
 WHERE u.id = r.student_user_id AND r.academic_session_id IS NULL;
 
@@ -27,12 +36,21 @@ ADD COLUMN IF NOT EXISTS academic_session_id BIGINT REFERENCES academic_sessions
 
 CREATE INDEX IF NOT EXISTS idx_student_notifications_session ON student_notifications(academic_session_id);
 
--- Populate existing notifications with student's session or default session 1
+-- Populate existing notifications with student's session or active/earliest session
 UPDATE student_notifications sn
-SET academic_session_id = COALESCE(u.academic_session_id, 1)
+SET academic_session_id = COALESCE(
+    u.academic_session_id,
+    (SELECT active_session_id FROM academic_session_settings WHERE id = 1),
+    (SELECT MIN(id) FROM academic_sessions)
+)
 FROM users u
 WHERE u.id = sn.student_user_id AND sn.academic_session_id IS NULL;
 
--- For admin notifications (where student_user_id is the admin user), default to 1
-UPDATE student_notifications SET academic_session_id = 1 WHERE academic_session_id IS NULL;
+-- For admin notifications (where student_user_id is the admin user), default to active/earliest session
+UPDATE student_notifications
+SET academic_session_id = COALESCE(
+    (SELECT active_session_id FROM academic_session_settings WHERE id = 1),
+    (SELECT MIN(id) FROM academic_sessions)
+)
+WHERE academic_session_id IS NULL;
 
