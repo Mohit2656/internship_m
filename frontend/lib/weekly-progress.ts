@@ -19,7 +19,11 @@ export function groupWeeklyStudents(weeks: InternshipWeek[]) {
   for (const week of weeks) {
     students.set(week.studentUserId, [...(students.get(week.studentUserId) ?? []), week]);
   }
-  return [...students.entries()];
+  return [...students.entries()].sort((a, b) => {
+    const nameA = a[1][0]?.studentName ?? "";
+    const nameB = b[1][0]?.studentName ?? "";
+    return nameA.localeCompare(nameB);
+  });
 }
 
 export function groupWeeklyInternships(weeks: InternshipWeek[]) {
@@ -27,5 +31,9 @@ export function groupWeeklyInternships(weeks: InternshipWeek[]) {
   for (const week of weeks) {
     internships.set(week.internshipId, [...(internships.get(week.internshipId) ?? []), week]);
   }
-  return [...internships.entries()];
+  return [...internships.entries()].sort((a, b) => {
+    const nameA = a[1][0]?.studentName ?? "";
+    const nameB = b[1][0]?.studentName ?? "";
+    return nameA.localeCompare(nameB);
+  });
 }

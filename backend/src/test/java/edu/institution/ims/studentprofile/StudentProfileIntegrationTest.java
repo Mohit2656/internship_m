@@ -26,6 +26,7 @@ class StudentProfileIntegrationTest {
     @Autowired MockMvc mvc; @Autowired ObjectMapper json; @Autowired UserRepository users; @Autowired StudentAccountRepository accounts;
     @Autowired StudentProfileRepository profiles; @Autowired PasswordEncoder encoder;
     @Autowired MentorProfileRepository mentorProfiles; @Autowired MentorStudentAssignmentRepository assignments;
+    @Autowired edu.institution.ims.academicsession.AcademicSessionService academicSessions;
     User admin; User studentA; User studentB; Cookie adminCookie; Cookie studentACookie; Cookie studentBCookie;
 
     @BeforeEach void setUp() throws Exception {
@@ -300,7 +301,14 @@ class StudentProfileIntegrationTest {
                 .isEqualTo(mentor.getId());
     }
 
-    private User student(String email, String password) { User user = users.save(new User(email, encoder.encode(password), Role.STUDENT, true)); accounts.save(new StudentAccount(user)); return user; }
+    private User student(String email, String password) {
+        User user = new User(email, encoder.encode(password), Role.STUDENT, true);
+        Long activeSession = academicSessions.activeId();
+        if (activeSession != null) user.assignAcademicSession(activeSession);
+        users.save(user);
+        accounts.save(new StudentAccount(user));
+        return user;
+    }
     private Cookie login(String email, String password) throws Exception { return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new LoginRequest(email, password)))).andReturn().getResponse().getCookie("ims_auth"); }
     private void create(Cookie cookie, Map<String,Object> data) throws Exception { mvc.perform(post("/api/v1/student/profile").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(data))).andExpect(status().isCreated()); }
     private Map<String,Object> profile(String suffix, String uid, String instituteEmail) {

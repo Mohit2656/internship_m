@@ -18,18 +18,19 @@ const eventLabels: Record<string, string> = {
 const internshipApprovalTypes = new Set(["INTERNSHIP_MENTOR_APPROVED", "INTERNSHIP_IIIC_APPROVED"]);
 const internshipSubmissionTypes = new Set(["INTERNSHIP_DETAILS_SUBMITTED", "INTERNSHIP_DETAILS_UPDATED"]);
 
-export function RecentNotifications({ role = "ADMIN" }: { role?: NotificationRole }) {
+export function RecentNotifications({ role = "ADMIN", sessionId }: { role?: NotificationRole; sessionId?: number | null }) {
   const path = `/${role.toLowerCase()}/notifications`;
   const [inbox, setInbox] = useState<NotificationInbox | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const abort = new AbortController();
-    api.get<NotificationInbox>(path, { signal: abort.signal }).then(({ data }) => {
+    const params = sessionId ? { sessionId, academicSessionId: sessionId } : undefined;
+    api.get<NotificationInbox>(path, { params, signal: abort.signal }).then(({ data }) => {
       if (!abort.signal.aborted) { setInbox(data); setError(""); }
     }).catch(() => { if (!abort.signal.aborted) setError("Recent activity could not be loaded."); });
     return () => abort.abort();
-  }, [path, refresh]);
+  }, [path, refresh, sessionId]);
   return <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-bold">Recent activity{inbox ? ` · ${inbox.unreadCount} unread` : ""}</h2>
@@ -42,7 +43,7 @@ export function RecentNotifications({ role = "ADMIN" }: { role?: NotificationRol
   </section>;
 }
 
-export function NotificationsContent({ role = "STUDENT" }: { role?: NotificationRole } = {}) {
+export function NotificationsContent({ role = "STUDENT", sessionId }: { role?: NotificationRole; sessionId?: number | null } = {}) {
   const router = useRouter();
   const rolePath = `/${role.toLowerCase()}`;
   const notificationsPath = `${rolePath}/notifications`;
@@ -54,13 +55,14 @@ export function NotificationsContent({ role = "STUDENT" }: { role?: Notification
   const [error, setError] = useState("");
   useEffect(() => {
     const abort = new AbortController(); setLoading(true); setError("");
-    const refresh = () => { void api.get<NotificationInbox>(notificationsPath, { params: { page }, signal: abort.signal })
+    const params = { page, ...(sessionId ? { sessionId, academicSessionId: sessionId } : {}) };
+    const refresh = () => { void api.get<NotificationInbox>(notificationsPath, { params, signal: abort.signal })
       .then(({ data }) => { if (!abort.signal.aborted) { setInbox(data); syncNotificationCount(); } })
       .catch(() => { if (!abort.signal.aborted) setError("Notifications could not be loaded. Please try again."); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); }); };
     refresh(); const timer = window.setInterval(refresh, 30_000); window.addEventListener("focus", refresh);
     return () => { abort.abort(); window.clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, [notificationsPath, page, revision]);
+  }, [notificationsPath, page, revision, sessionId]);
   async function markRead(notification?: AppNotification, open = false) {
     if (busy) return; setBusy(true); setError("");
     try {

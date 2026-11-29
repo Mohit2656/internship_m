@@ -16,6 +16,9 @@ import java.util.Optional;
 public class MentorAccountService {
     private final UserRepository users; private final MentorProfileRepository mentors;
     private final MentorStudentAssignmentRepository assignments; private final PasswordEncoder encoder;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
+
     public MentorAccountService(UserRepository users, MentorProfileRepository mentors,
             MentorStudentAssignmentRepository assignments, PasswordEncoder encoder) {
         this.users = users; this.mentors = mentors; this.assignments = assignments; this.encoder = encoder;
@@ -28,7 +31,11 @@ public class MentorAccountService {
         if (existing.isPresent()) return recreate(request, existing.get(), employeeId);
         if (mentors.existsByEmployeeIdIgnoreCase(employeeId)) throw conflict("DUPLICATE_EMPLOYEE_ID", "Employee ID is already assigned to another mentor");
         try {
-            User user = users.saveAndFlush(new User(email, encoder.encode(employeeId), Role.MENTOR, true));
+            User user = new User(email, encoder.encode(employeeId), Role.MENTOR, true);
+            if (sessions != null && sessions.activeId() != null) {
+                user.assignAcademicSession(sessions.activeId());
+            }
+            user = users.saveAndFlush(user);
             user.requirePasswordChange(); users.saveAndFlush(user);
             MentorProfile profile = mentors.saveAndFlush(new MentorProfile(user, clean(request.name()), employeeId,
                     clean(request.department()), clean(request.designation()), clean(request.phone())));
@@ -49,6 +56,9 @@ public class MentorAccountService {
         }
         // Reuse the retained identity so student assignments and historical reviewer/actor links never change.
         user.recreateMentorAccount(encoder.encode(employeeId));
+        if (user.getAcademicSessionId() == null && sessions != null && sessions.activeId() != null) {
+            user.assignAcademicSession(sessions.activeId());
+        }
         profile.updateAccountDetails(clean(request.department()), clean(request.designation()), clean(request.phone()));
         users.saveAndFlush(user);
         mentors.saveAndFlush(profile);
@@ -57,7 +67,21 @@ public class MentorAccountService {
 
     @Transactional(readOnly = true)
     public List<MentorAccountResponse> list() {
-        return mentors.findAllByOrderByNameAsc().stream().filter(profile -> profile.getUser().isActive()).map(this::response).toList();
+        return list(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MentorAccountResponse> list(Long sessionId) {
+        Long targetSession = sessionId != null ? sessionId : (sessions != null ? sessions.activeId() : null);
+        return mentors.findAllByOrderByNameAsc().stream()
+                .filter(profile -> profile.getUser().isActive())
+                .filter(profile -> {
+                    if (targetSession == null) return true;
+                    if (java.util.Objects.equals(profile.getUser().getAcademicSessionId(), targetSession)) return true;
+                    return assignments.findAllByMentorIdAndActiveTrueOrderByStudentEmailAsc(profile.getUser().getId())
+                            .stream().anyMatch(a -> a.getStudent() != null && java.util.Objects.equals(a.getStudent().getAcademicSessionId(), targetSession));
+                })
+                .map(this::response).toList();
     }
 
     @Transactional

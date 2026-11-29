@@ -10,6 +10,13 @@ import java.util.*;
 public interface OpportunityRepository extends JpaRepository<Opportunity, Long> {
     List<Opportunity> findAllByOrderByUpdatedAtDesc();
 
+    @Query("""
+            select o from Opportunity o
+            where (:sessionId is null or o.academicSessionId = :sessionId)
+            order by o.updatedAt desc
+            """)
+    List<Opportunity> findBySessionOrderByUpdatedAtDesc(@Param("sessionId") Long sessionId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Opportunity o where o.id = :id")
     Optional<Opportunity> findByIdForUpdate(@Param("id") Long id);

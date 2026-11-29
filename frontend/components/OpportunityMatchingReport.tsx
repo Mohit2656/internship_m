@@ -16,7 +16,6 @@ export function OpportunityMatchingReport({ opportunityId }: { opportunityId: st
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [eligibility, setEligibility] = useState("ALL");
-  const [branch, setBranch] = useState("");
   const [order, setOrder] = useState("DESC");
   const endpoint = `/admin/opportunities/${opportunityId}/matching-runs`;
 
@@ -62,8 +61,7 @@ export function OpportunityMatchingReport({ opportunityId }: { opportunityId: st
   async function notify(studentId:number){setBusy(true);setError("");try{await api.post(`${endpoint.replace("/matching-runs","")}/recommended-students/${studentId}/notify`)}catch{setError("The student could not be notified.")}finally{setBusy(false)}}
   const candidates = (run?.report.candidates ?? []).filter(candidate => {
     const text = `${candidate.studentName ?? ""} ${candidate.uid ?? ""} ${candidate.matchedSkills.join(" ")} ${candidate.matchedPreferredSkills.join(" ")}`.toLowerCase();
-    return (!search.trim() || text.includes(search.trim().toLowerCase())) && (eligibility === "ALL" || candidate.eligibility === eligibility)
-      && (!branch || candidate.branch === branch);
+    return (!search.trim() || text.includes(search.trim().toLowerCase())) && (eligibility === "ALL" || candidate.eligibility === eligibility);
   }).sort((a, b) => (order === "DESC" ? b.matchScore - a.matchScore : a.matchScore - b.matchScore) || (a.studentName ?? "").localeCompare(b.studentName ?? ""));
 
   function exportReport() {
@@ -77,10 +75,9 @@ export function OpportunityMatchingReport({ opportunityId }: { opportunityId: st
     {loading ? <p role="status" className="mt-5 text-sm text-slate-500">Loading saved matching report...</p> : !run ? <p className="mt-5 text-sm text-slate-500">No saved matching report yet. Generate a report to rank current candidates.</p> : <>
       <p className="mt-4 text-xs leading-6 text-slate-600">{run.report.scoringExplanation}</p>
       <p className="mt-2 text-xs text-slate-500">Snapshot: {formatDateTime(run.createdAt)}. Strong-match alerts require verified eligibility, every required skill, and at least {run.report.strongMatchThreshold}/100. Profile and resume links open current information.</p>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-xs font-semibold">Student, UID or skill<input aria-label="Search matching candidates" value={search} onChange={event => setSearch(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>
         <label className="text-xs font-semibold">Eligibility<select aria-label="Matching eligibility" value={eligibility} onChange={event => setEligibility(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option value="ALL">All</option><option value="ELIGIBLE">Eligible</option><option value="UNKNOWN">Unknown</option><option value="INELIGIBLE">Ineligible</option></select></label>
-        <label className="text-xs font-semibold">Branch<select aria-label="Matching branch" value={branch} onChange={event => setBranch(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option value="">All branches</option>{Object.entries(branchLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="text-xs font-semibold">Score order<select aria-label="Score order" value={order} onChange={event => setOrder(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"><option value="DESC">Highest first</option><option value="ASC">Lowest first</option></select></label>
       </div>
       <div className="mt-4 flex items-center justify-between gap-3"><p className="text-sm text-slate-600">{candidates.length} candidates</p><button type="button" data-button-variant="outline" disabled={!candidates.length} onClick={exportReport} className="text-xs">Export CSV</button></div>

@@ -13,8 +13,12 @@ public class AdminMentorAssignmentController {
     public AdminMentorAssignmentController(MentorAssignmentService service) { this.service = service; }
 
     @GetMapping("/{mentorUserId}/students")
-    public MentorAssignmentWorkspaceResponse workspace(@PathVariable Long mentorUserId) {
-        return service.workspace(mentorUserId);
+    public MentorAssignmentWorkspaceResponse workspace(
+            @PathVariable Long mentorUserId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) Long academicSessionId) {
+        Long target = sessionId != null ? sessionId : academicSessionId;
+        return service.workspace(mentorUserId, target);
     }
 
     @PostMapping("/{mentorUserId}/students")

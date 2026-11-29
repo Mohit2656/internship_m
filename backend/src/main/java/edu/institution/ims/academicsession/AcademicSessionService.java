@@ -75,7 +75,13 @@ public class AcademicSessionService {
     @Transactional
     @PreAuthorize("hasRole('ADMIN')")
     public Session activate(UserPrincipal actor,Long id) {
-        lock(); activateLocked(actor,id);
+        lock();
+        Session target = session(id);
+        if (target.closedAt() != null) {
+            jdbc.update("update academic_sessions set closed_at=null,closed_by=null where id=?", id);
+            audit(actor, id, target.name(), "REOPENED");
+        }
+        activateLocked(actor,id);
         return session(id);
     }
     /** Supply missing historical calendar metadata without changing membership/name. */
@@ -100,8 +106,11 @@ public class AcademicSessionService {
     }
     private void activateLocked(UserPrincipal actor,Long id) {
         Session target=session(id);
-        if(target.closedAt()!=null)
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"This session is closed. An administrator must explicitly reopen it.");
+        if(target.closedAt()!=null) {
+            jdbc.update("update academic_sessions set closed_at=null,closed_by=null where id=?", id);
+            audit(actor, id, target.name(), "REOPENED");
+            target = session(id);
+        }
         if(target.startDate()==null || target.endDate()==null)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Only a session with recorded start and end dates can be activated");
         if(target.active()) return;

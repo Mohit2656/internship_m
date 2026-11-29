@@ -7,6 +7,8 @@ import { AppFrame } from "@/components/AppFrame";
 import { OpportunityForm } from "@/components/OpportunityForm";
 import { OpportunityAiPanel } from "@/components/OpportunityAiPanel";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
+import { useAcademicSessions } from "@/lib/academic-sessions";
 import { api, ApiError } from "@/lib/api";
 import { branchLabels, emptyOpportunity, Opportunity, OpportunityInput, OpportunityMode, OpportunityStatus, toInput, toPayload } from "@/lib/opportunities";
 
@@ -33,6 +35,7 @@ function displayStipend(opportunity: Opportunity) {
 }
 
 function OpportunitiesContent() {
+  const session = useAcademicSessions();
   const [items, setItems] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -47,10 +50,17 @@ function OpportunitiesContent() {
   const [companyFilter, setCompanyFilter] = useState("");
 
   const load = useCallback(async () => {
-    try { const { data } = await api.get<Opportunity[]>("/admin/opportunities"); setItems(data); setError(""); }
-    catch (cause) { setError(message(cause, "Unable to load opportunities.")); }
-    finally { setLoading(false); }
-  }, []);
+    try {
+      const params = session.selected ? { sessionId: session.selected, academicSessionId: session.selected } : undefined;
+      const { data } = await api.get<Opportunity[]>("/admin/opportunities", { params });
+      setItems(data);
+      setError("");
+    } catch (cause) {
+      setError(message(cause, "Unable to load opportunities."));
+    } finally {
+      setLoading(false);
+    }
+  }, [session.selected]);
   useEffect(() => { void load(); }, [load]);
 
   const companies = useMemo(() => [...new Set(items.map(item => item.companyName))].sort(), [items]);
@@ -94,7 +104,23 @@ function OpportunitiesContent() {
   if (editing) return <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8"><button data-button-variant="text" onClick={() => setEditing(null)} className="text-sm">← Back to opportunities</button><div className="mt-5 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8"><p className="text-sm font-semibold text-blue-700">III Cell workspace</p><h1 className="mt-2 text-3xl font-bold">{editing === "new" ? "Create Opportunity" : "Edit Opportunity"}</h1><p className="mt-2 text-slate-600">Save incomplete work as a draft. Publishing is a separate backend-controlled lifecycle action.</p><div className="mt-8"><OpportunityForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? emptyOpportunity : toInput(editing)} status={editing === "new" ? undefined : editing.status} saving={saving} error={formError} onCancel={() => setEditing(null)} onSave={save} /></div></div></main>;
 
   return <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-    <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-semibold text-blue-700">III Cell workspace</p><h1 className="mt-2 text-3xl font-bold tracking-tight">Opportunity Management</h1><p className="mt-2 text-slate-600">Create, publish and preserve internship opportunities.</p></div><button onClick={() => { setFormError(""); setEditing("new"); }} className="text-sm">+ Create Opportunity</button></div>
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p className="text-sm font-semibold text-blue-700">III Cell workspace</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight">Opportunity Management</h1>
+        <p className="mt-2 text-slate-600">Create, publish and preserve internship opportunities.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {session.ready && (
+          <AcademicSessionPicker
+            sessions={session.sessions}
+            selected={session.selected}
+            onChange={session.setSelected}
+          />
+        )}
+        <button onClick={() => { setFormError(""); setEditing("new"); }} className="text-sm">+ Create Opportunity</button>
+      </div>
+    </div>
 
     {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
     {notice && <p role="status" className="mt-6 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}

@@ -29,6 +29,7 @@ public class InternshipDetails {
     @Enumerated(EnumType.STRING) @Column(name = "internship_mode", length = 30) private InternshipMode internshipMode;
     @Column(name = "stipend_per_month", precision = 12, scale = 2) private BigDecimal stipendPerMonth;
     @Column(name = "full_time_employment_offered") private Boolean fullTimeEmploymentOffered;
+    @Column(name = "ppo_package", precision = 14, scale = 2) private BigDecimal ppoPackage;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "completion_status", nullable = false, length = 30) private String completionStatus = "IN_PROGRESS";
@@ -85,6 +86,8 @@ public class InternshipDetails {
     public InternshipMode getInternshipMode() { return internshipMode; }
     public BigDecimal getStipendPerMonth() { return stipendPerMonth; }
     public Boolean isFullTimeEmploymentOffered() { return fullTimeEmploymentOffered; }
+    public BigDecimal getPpoPackage() { return ppoPackage; }
+    public void setPpoPackage(BigDecimal ppoPackage) { this.ppoPackage = ppoPackage; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public String getCompletionStatus() { return completionStatus; }

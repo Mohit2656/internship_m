@@ -21,6 +21,8 @@ import java.util.List;
 public class NotificationService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
     public NotificationService(JdbcTemplate jdbc, Clock clock) { this.jdbc=jdbc; this.clock=clock; }
 
     /** ADMIN is the existing institution-wide IIIC authority; no department scope exists. */
@@ -33,8 +35,10 @@ public class NotificationService {
         String name=jdbc.queryForList("select coalesce(p.student_name,sa.student_name,u.email) from users u "
                 + "left join student_profiles p on p.user_id=u.id left join student_accounts sa on sa.user_id=u.id where u.id=?",
                 String.class,studentId).stream().findFirst().orElse("Student");
+        Long studentSession = jdbc.queryForList("select academic_session_id from users where id=?", Long.class, studentId)
+                .stream().findFirst().orElse(null);
         for(Long coordinator:jdbc.queryForList("select id from users where role='ADMIN' and active=true order by id",Long.class))
-            create(coordinator,key,type,title,"Student "+name+event,null,null,actionUrl,at);
+            create(coordinator,key,type,title,"Student "+name+event,null,null,actionUrl,at,studentSession);
     }
     public record Notification(Long id, String type, String title, String message, String rejectionReason,
             String mentorName, String actionUrl, Instant createdAt, Instant readAt) {}
@@ -103,25 +107,71 @@ public class NotificationService {
     @Transactional
     public void create(Long studentId, String key, String type, String title, String message,
             String reason, String mentor, String url, Instant at) {
-        // A database unique key handles both retries and concurrent scheduler instances.
+        create(studentId, key, type, title, message, reason, mentor, url, at, null);
+    }
+
+    @Transactional
+    public void create(Long studentId, String key, String type, String title, String message,
+            String reason, String mentor, String url, Instant at, Long sessionId) {
+        Long session = sessionId;
+        if (session == null) {
+            session = jdbc.queryForList("select academic_session_id from users where id=?", Long.class, studentId)
+                    .stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        }
+        if (session == null && sessions != null) {
+            session = sessions.activeId();
+        }
         jdbc.update("insert into student_notifications(student_user_id,event_key,notification_type,title,message,"
-                + "rejection_reason,mentor_name,action_url,created_at) values (?,?,?,?,?,?,?,?,?) on conflict do nothing",
-                studentId,key,type,title,message,reason,mentor,url,Timestamp.from(at));
+                + "rejection_reason,mentor_name,action_url,created_at,academic_session_id) values (?,?,?,?,?,?,?,?,?,?) on conflict do nothing",
+                studentId,key,type,title,message,reason,mentor,url,Timestamp.from(at),session);
     }
 
     @Transactional(readOnly=true)
     public Inbox list(UserPrincipal principal, int page) {
-        Long owner=student(principal); int safePage=Math.max(0,Math.min(page,1000000)); int size=30;
-        long total=jdbc.queryForObject("select count(*) from student_notifications where student_user_id=?",Long.class,owner);
-        List<Notification> rows=jdbc.query("select * from student_notifications where student_user_id=? order by created_at desc,id desc limit ? offset ?",
-                (rs,n) -> new Notification(rs.getLong("id"),rs.getString("notification_type"),rs.getString("title"),rs.getString("message"),
-                        rs.getString("rejection_reason"),rs.getString("mentor_name"),rs.getString("action_url"),
-                        rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("read_at")==null?null:rs.getTimestamp("read_at").toInstant()),owner,size,safePage*size);
-        return new Inbox(rows,safePage,total,(int)((total+size-1)/size),unread(principal).unreadCount());
+        return list(principal, page, null);
     }
+
+    @Transactional(readOnly=true)
+    public Inbox list(UserPrincipal principal, int page, Long sessionId) {
+        Long owner=student(principal); int safePage=Math.max(0,Math.min(page,1000000)); int size=30;
+        boolean isAdmin = "ADMIN".equals(principal.role());
+        Long targetSession = sessionId != null ? sessionId : (isAdmin && sessions != null ? sessions.activeId() : null);
+
+        String countSql = "select count(*) from student_notifications where student_user_id=?"
+                + (targetSession != null ? " and academic_session_id = ?" : "");
+        long total = targetSession != null
+                ? jdbc.queryForObject(countSql, Long.class, owner, targetSession)
+                : jdbc.queryForObject(countSql, Long.class, owner);
+
+        String selectSql = "select * from student_notifications where student_user_id=?"
+                + (targetSession != null ? " and academic_session_id = ?" : "")
+                + " order by created_at desc,id desc limit ? offset ?";
+        List<Notification> rows = targetSession != null
+                ? jdbc.query(selectSql, (rs,n) -> new Notification(rs.getLong("id"),rs.getString("notification_type"),rs.getString("title"),rs.getString("message"),
+                        rs.getString("rejection_reason"),rs.getString("mentor_name"),rs.getString("action_url"),
+                        rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("read_at")==null?null:rs.getTimestamp("read_at").toInstant()), owner, targetSession, size, safePage*size)
+                : jdbc.query(selectSql, (rs,n) -> new Notification(rs.getLong("id"),rs.getString("notification_type"),rs.getString("title"),rs.getString("message"),
+                        rs.getString("rejection_reason"),rs.getString("mentor_name"),rs.getString("action_url"),
+                        rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("read_at")==null?null:rs.getTimestamp("read_at").toInstant()), owner, size, safePage*size);
+
+        return new Inbox(rows, safePage, total, (int)((total+size-1)/size), unread(principal, targetSession).unreadCount());
+    }
+
     @Transactional(readOnly=true)
     public Count unread(UserPrincipal principal) {
-        return new Count(jdbc.queryForObject("select count(*) from student_notifications where student_user_id=? and read_at is null",Long.class,student(principal)));
+        return unread(principal, null);
+    }
+
+    @Transactional(readOnly=true)
+    public Count unread(UserPrincipal principal, Long sessionId) {
+        boolean isAdmin = "ADMIN".equals(principal.role());
+        Long targetSession = sessionId != null ? sessionId : (isAdmin && sessions != null ? sessions.activeId() : null);
+        String sql = "select count(*) from student_notifications where student_user_id=? and read_at is null"
+                + (targetSession != null ? " and academic_session_id = ?" : "");
+        long count = targetSession != null
+                ? jdbc.queryForObject(sql, Long.class, student(principal), targetSession)
+                : jdbc.queryForObject(sql, Long.class, student(principal));
+        return new Count(count);
     }
     @Transactional
     public Count markRead(UserPrincipal principal, Long id) {
