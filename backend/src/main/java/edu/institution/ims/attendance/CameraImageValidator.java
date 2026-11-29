@@ -21,7 +21,7 @@ public class CameraImageValidator {
     private static final Set<String> ALLOWED_TYPES = Set.of("image/jpeg", "image/png");
     private final long maxSizeBytes;
 
-    public CameraImageValidator(@Value("${app.attendance.max-image-size-bytes:5242880}") long maxSizeBytes) {
+    public CameraImageValidator(@Value("${app.attendance.max-image-size-bytes:30971520}") long maxSizeBytes) {
         this.maxSizeBytes = maxSizeBytes;
     }
 

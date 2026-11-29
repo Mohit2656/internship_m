@@ -13,6 +13,7 @@ function load(file, imports = {}) {
   return m.exports;
 }
 const attendance = load("lib/attendance.ts");
+const attendanceLocation = load("lib/attendance-location.ts");
 const submissionMaps = load("components/LocationMapLink.tsx");
 const submissionLocations = load("components/AttendanceLocations.tsx", {"@/components/LocationMapLink": submissionMaps});
 const locationVerification = load("components/LocationVerificationResult.tsx");
@@ -41,7 +42,7 @@ function renderStudent(item) {
     return [index === 0 ? { attendance: item } : index === 3 ? false : initial, () => {}];
   }, useCallback(fn) { return fn; }};
   const { TodayAttendanceCard } = load("components/TodayAttendanceCard.tsx", {
-    react: hooks, "@/lib/api": {}, "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/edge-ai": {}, "@/lib/internship-selection": { getSelectedInternship: () => 1, setSelectedInternship: () => {} }, "@/components/LoadingSpinner": loadingSpinner
+    react: hooks, "@/lib/api": {}, "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/attendance-location": attendanceLocation, "@/lib/edge-ai": {}, "@/lib/internship-selection": { getSelectedInternship: () => 1, setSelectedInternship: () => {} }, "@/components/LoadingSpinner": loadingSpinner
   });
   return renderToStaticMarkup(React.createElement(TodayAttendanceCard));
 }
@@ -99,7 +100,7 @@ function cameraHarness({ liveness = true, method = "PHYSICAL", today = {}, locat
   };
   class Analyzer { async initialize() {} start(video, challenge, update) { if (liveness !== null) update({ faceCount: 1, faceDetected: true, singleFace: true, qualityPassed: true, livenessPassed: liveness }); } close() {} }
   const { TodayAttendanceCard } = load("components/TodayAttendanceCard.tsx", { react: hooks, "@/lib/api": { api },
-    "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/edge-ai": { EdgeAiAnalyzer: Analyzer, challengeLabel: () => "Blink", EDGE_AI_MODEL_VERSION: "existing-model" }, "@/lib/internship-selection": { getSelectedInternship: () => 1, setSelectedInternship: () => {} }, "@/components/LoadingSpinner": loadingSpinner });
+    "@/components/AttendanceLocations": submissionLocations, "@/components/LocationVerificationResult": locationVerification, "@/lib/attendance": attendance, "@/lib/attendance-location": attendanceLocation, "@/lib/edge-ai": { EdgeAiAnalyzer: Analyzer, challengeLabel: () => "Blink", EDGE_AI_MODEL_VERSION: "existing-model" }, "@/lib/internship-selection": { getSelectedInternship: () => 1, setSelectedInternship: () => {} }, "@/components/LoadingSpinner": loadingSpinner });
   function render() { stateIndex = refIndex = effectIndex = 0; return TodayAttendanceCard(); }
   function nodes(type) { const result = []; function walk(node) { if (!node || typeof node !== "object") return; if (node.type === type) result.push(node); React.Children.forEach(node.props?.children, walk); } walk(render()); return result; }
   return { calls, button: label => nodes("button").find(node => node.props.children === label),
@@ -187,30 +188,50 @@ test("missing, partial, invalid and nonnumeric stored coordinates are neutral; z
   }
 });
 
-for (const method of ["PHYSICAL", "REMOTE"]) test(`${method}: required browser capture sends the actual coordinates with liveness evidence`, async t => {
+test("PHYSICAL: required browser capture sends the actual coordinates with liveness evidence", async t => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "navigator"); let requests = 0;
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
     mediaDevices: { async getUserMedia() { return { getTracks: () => [{ stop() {} }] }; } },
     geolocation: { getCurrentPosition(success) { requests++; success({ coords: { latitude: 18.5204, longitude: 73.8567, accuracy: 12 } }); } }
   }});
   t.after(() => { if (original) Object.defineProperty(globalThis, "navigator", original); else delete globalThis.navigator; });
-  const h = cameraHarness({ method }); await h.mount(); h.button("Mark Today's Attendance").props.onClick(); await flush();
+  const h = cameraHarness({ method: "PHYSICAL" }); await h.mount(); h.button("Mark Today's Attendance").props.onClick(); await flush();
   await h.button("Capture Attendance").props.onClick(); await flush(); assert.equal(requests, 0);
   assert.equal(h.button("Submit Attendance"), undefined);
   h.button("Capture Location").props.onClick(); await flush(); assert.equal(requests, 1);
   assert.match(h.html(), /Location captured successfully/);
-  if (method === "REMOTE") h.summary("Completed implementation and tested the attendance flow.");
   assert.ok(h.button("Submit Attendance"));
   assert.equal(h.button("Submit Attendance").props.disabled, false);
   assert.ok(h.button("Retake Photo"));
   h.button("Submit Attendance").props.onClick(); await flush();
-  const body = h.calls.find(call => call.url.endsWith(method === "REMOTE" ? "/remote" : "/physical")).body;
+  const body = h.calls.find(call => call.url.endsWith("/physical")).body;
   assert.equal(body.get("latitude"), "18.5204"); assert.equal(body.get("longitude"), "73.8567"); assert.equal(body.get("accuracy"), "12");
   assert.equal(JSON.parse(await body.get("aiEvidence").text()).livenessPassed, true); assert.equal(body.has("workplace"), false); h.cancel();
 });
 
-for (const method of ["PHYSICAL", "REMOTE"]) test(`${method}: denied required location prevents submission`, async t => {
-  const requests = navigatorWithoutLocation(t); const h = cameraHarness({ method }); await h.mount();
+test("REMOTE: online attendance submits with work summary and liveness without requiring or sending location", async t => {
+  const requests = navigatorWithoutLocation(t);
+  const h = cameraHarness({ method: "REMOTE" }); await h.mount(); h.button("Mark Today's Attendance").props.onClick(); await flush();
+  await h.button("Capture Attendance").props.onClick(); await flush();
+  assert.equal(requests(), 0);
+  assert.equal(h.button("Capture Location"), undefined);
+  assert.doesNotMatch(h.html(), /Location is required/);
+  assert.ok(h.button("Submit Attendance"));
+  assert.equal(h.button("Submit Attendance").props.disabled, true);
+  h.summary("Completed implementation and tested the attendance flow.");
+  assert.equal(h.button("Submit Attendance").props.disabled, false);
+  h.button("Submit Attendance").props.onClick(); await flush();
+  const call = h.calls.find(c => c.url.endsWith("/remote"));
+  const body = call.body;
+  for (const field of ["latitude", "longitude", "accuracy", "locationCapturedAt", "workplace"]) {
+    assert.equal(body.has(field), false);
+    assert.equal(call.config?.params?.[field], undefined);
+  }
+  assert.equal(JSON.parse(await body.get("aiEvidence").text()).livenessPassed, true); h.cancel();
+});
+
+test("PHYSICAL: denied required location prevents submission", async t => {
+  const requests = navigatorWithoutLocation(t); const h = cameraHarness({ method: "PHYSICAL" }); await h.mount();
   h.button("Mark Today's Attendance").props.onClick(); await flush(); await h.button("Capture Attendance").props.onClick(); await flush();
   assert.equal(h.button("Submit Attendance"), undefined);
   h.button("Capture Location").props.onClick(); await flush(); assert.equal(requests(), 1);

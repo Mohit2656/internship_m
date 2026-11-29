@@ -23,7 +23,7 @@ const groups: Array<{ heading: string; items: Item[] }> = [
     items: [
       { href: "/student/progress-reports", label: "Progress Reports" },
       { href: "/student/opportunities", label: "Opportunities" },
-      { href: "/student/skill-gaps", label: "Skill Gaps" },
+      // { href: "/student/skill-gaps", label: "Skill Gaps" },
     ],
   },
   {

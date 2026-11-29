@@ -78,8 +78,10 @@ public class RemoteAttendanceService {
                     : error(HttpStatus.CONFLICT, "HYBRID_SCHEDULE_NOT_CONFIGURED",
                             "Today's hybrid work mode has not been configured");
         }
-        SubmissionLocation submitted = SubmissionLocation.require(latitude, longitude, accuracy);
-        locationVerification.validateCaptureTime(locationCapturedAt);
+        SubmissionLocation submitted = SubmissionLocation.from(latitude, longitude, accuracy);
+        if (locationCapturedAt != null) {
+            locationVerification.validateCaptureTime(locationCapturedAt);
+        }
         AiVerificationDecision aiDecision = aiVerification.evaluate(principal, internship, today, aiEvidence);
 
         Instant serverTime = clock.instant();

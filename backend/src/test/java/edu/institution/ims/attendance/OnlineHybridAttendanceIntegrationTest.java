@@ -246,15 +246,19 @@ class OnlineHybridAttendanceIntegrationTest {
                 .andExpect(jsonPath("$.livenessStatus").value("NOT_PERFORMED"));
     }
 
-    @Test void remoteMissingOrPartialCoordinatesCannotCreateAttendance() throws Exception {
+    @Test void remoteSubmissionSucceedsWithoutLocationParameters() throws Exception {
         Cookie session = loginCookie(online.getEmail(), "StudentPassword!21");
-        for (String latitude : new String[]{"", "18.5", "91"}) {
-            var request = multipart("/api/v1/student/attendance/today/remote").file(photo())
-                .param("dailyWorkSummary", SUMMARY).cookie(session);
-            if (!latitude.isEmpty()) request.param("latitude", latitude);
-            mvc.perform(request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SUBMISSION_LOCATION_REQUIRED"));
-        }
-        assertThat(attendance.findAll()).isEmpty(); assertThat(evidence.findAll()).isEmpty();
+        mvc.perform(multipart("/api/v1/student/attendance/today/remote").file(photo())
+                .file(aiEvidence(session, 1, true, true))
+                .param("dailyWorkSummary", SUMMARY).cookie(session))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.attendanceResult").value("PRESENT"))
+            .andExpect(jsonPath("$.livenessStatus").value("VERIFIED"))
+            .andExpect(jsonPath("$.evidence.latitude").isEmpty())
+            .andExpect(jsonPath("$.evidence.longitude").isEmpty())
+            .andExpect(jsonPath("$.evidence.locationVerificationStatus").value("NOT_APPLICABLE"));
+        assertThat(attendance.findAll()).hasSize(1);
+        assertThat(evidence.findAll()).hasSize(1);
     }
 
 

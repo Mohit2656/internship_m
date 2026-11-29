@@ -259,7 +259,6 @@ html[data-theme="dark"] .chevron-btn:hover {
   text-align: left !important;
   cursor: pointer !important;
   box-shadow: none !important;
-  display: block !important;
   width: 100% !important;
   font-weight: normal !important;
   line-height: normal !important;
