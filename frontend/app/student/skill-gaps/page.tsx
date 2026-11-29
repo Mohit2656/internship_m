@@ -13,7 +13,7 @@ export default function StudentSkillGapsPage() {
   const [analysis, setAnalysis] = useState<StudentSkillGapAnalysis | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { api.get<StudentSkillGapAnalysis>("/student/skill-gaps").then(response => setAnalysis(response.data)).catch(() => setError("Skill-gap analysis could not be loaded.")); }, []);
-  return <ProtectedRoute role="STUDENT"><AppFrame><StudentCompletionGate mode="all" sectionTitle="Skill Gap Intelligence"><main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
+  return <ProtectedRoute role="STUDENT"><AppFrame><StudentCompletionGate mode="core" sectionTitle="Skill Gap Intelligence"><main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
     <BackButton fallbackHref="/student/dashboard" fallbackLabel="Back to Dashboard" fixedFallback />
     <div className="mt-5"><p className="text-sm font-semibold text-blue-700">Career development</p><h1 className="mt-2 text-3xl font-bold tracking-tight">Skill Gap Intelligence</h1><p className="mt-2 text-slate-600">Based on currently available internship opportunities and your confirmed professional profile.</p></div>
     {error && <p role="alert" className="mt-8 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}

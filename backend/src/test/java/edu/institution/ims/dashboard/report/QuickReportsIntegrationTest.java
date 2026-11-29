@@ -130,7 +130,7 @@ class QuickReportsIntegrationTest {
         User u = user(email, Role.STUDENT);
         accounts.saveAndFlush(new StudentAccount(u, name, uid, semester));
         StudentProfile p = new StudentProfile(u);
-        p.apply(name, Branch.COMPUTER_ENGINEERING, uid, uid, "Address", null,
+        p.apply(name, Branch.COMPUTER_ENGINEERING_A, uid, uid, "Address", null,
                 email, "clg." + email, "9876543210", "G", "9876543210", "9876543210", "O+",
                 "Mentor", "9876543210", "Coord", "9876543210", "CDC", "9876543210", "2026-2027", semester);
         profiles.saveAndFlush(p);

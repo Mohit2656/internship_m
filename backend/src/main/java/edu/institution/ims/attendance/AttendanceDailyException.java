@@ -79,6 +79,15 @@ public class AttendanceDailyException {
         this.updatedAt = Instant.now();
     }
 
+    public void resetToPending(String reason) {
+        this.reason = reason;
+        this.status = AttendanceExceptionStatus.PENDING;
+        this.reviewedBy = null;
+        this.reviewedAt = null;
+        this.reviewRemarks = null;
+        this.updatedAt = Instant.now();
+    }
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();

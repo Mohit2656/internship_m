@@ -60,7 +60,7 @@ public class MentorStudentProfileService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied"));
     }
 
-    private static ResponseStatusException error(String code, String message) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+    private static MentorAssignmentException error(String code, String message) {
+        return new MentorAssignmentException(HttpStatus.NOT_FOUND, code, message);
     }
 }

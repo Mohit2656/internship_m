@@ -121,16 +121,16 @@ public class StudentAttendanceDirectoryService {
             var account = student.getStudentAccount();
             String authoritativeUid = profile != null && profile.getUid() != null && !profile.getUid().isBlank()
                     ? profile.getUid().trim()
-                    : (account != null && account.getUid() != null && !account.getUid().isBlank()
-                            && !account.getUid().contains("@")
-                                    ? account.getUid().trim()
-                                    : null);
+                    : (account != null && account.getUid() != null && !account.getUid().isBlank() && !account.getUid().contains("@")
+                        ? account.getUid().trim() : null);
             List<InternshipDetails> owned = details.getOrDefault(student.getId(), List.of()).stream()
+                    .filter(i -> !i.isDeleted())
                     .sorted(Comparator.comparing(i -> i.getOnboarding().getInternshipNumber())).toList();
+            String branchLabel = profile == null || profile.getBranch() == null ? null : profile.getBranch().getLabel();
             if (owned.isEmpty())
                 return java.util.stream.Stream.of(new StudentRow(student.getId(), null, null, authoritativeUid,
                         profile != null ? profile.getStudentName() : account == null ? null : account.getStudentName(),
-                        profile == null ? null : profile.getBranch().getLabel(), mentors.get(student.getId()),
+                        branchLabel, mentors.get(student.getId()),
                         null, "NOT_SECURED", totals(List.of()), reviewTotals(List.of())));
             return owned.stream().map(internship -> {
                 List<AttendanceRecord> scoped = records.getOrDefault(student.getId(), List.of()).stream()
@@ -139,7 +139,7 @@ public class StudentAttendanceDirectoryService {
                 return new StudentRow(student.getId(), internship.getId(),
                         (int) internship.getOnboarding().getInternshipNumber(), authoritativeUid,
                         profile != null ? profile.getStudentName() : account == null ? null : account.getStudentName(),
-                        profile == null ? null : profile.getBranch().getLabel(), mentors.get(student.getId()),
+                        branchLabel, mentors.get(student.getId()),
                         internship.getCompanyName(),
                         internship.getOnboarding().getWorkflowStatus().name(), totals(scoped, internship),
                         reviewTotals(scoped));
@@ -224,26 +224,32 @@ public class StudentAttendanceDirectoryService {
                 continue;
             var curInternship = record.getInternship() != null ? record.getInternship() : internship;
             LocalDate date = record.getAttendanceDate();
+            LocalDate effectiveEnd = effectiveEndDate(curInternship);
             if (curInternship != null && curInternship.getStartDate() != null
                     && date.isBefore(curInternship.getStartDate()))
                 continue;
-            if (curInternship != null && curInternship.getEndDate() != null && date.isAfter(curInternship.getEndDate()))
+            if (effectiveEnd != null && date.isAfter(effectiveEnd))
                 continue;
             submittedDates.add(date);
         }
         long submittedDays = submittedDates.size();
 
-        // 2. Scheduled working days & calendar counts up to today
+        // 2. Scheduled working days & calendar counts up to today (capped at early termination if applicable)
         long workingDays = 0;
         long holidays = 0;
         long leaveDays = 0;
         long approvedHolidayDays = 0;
         long approvedExtraWorkingDays = 0;
-        if (internship != null && internship.getStartDate() != null && internship.getEndDate() != null
-                && !today.isBefore(internship.getStartDate())) {
-            LocalDate windowEnd = internship.getEndDate().isBefore(today) ? internship.getEndDate() : today;
-            Long studentId = records.isEmpty() ? null
-                    : records.get(0).getStudent() != null ? records.get(0).getStudent().getId() : null;
+        Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
+        LocalDate internshipEffectiveEnd = effectiveEndDate(internship);
+        if (internship != null && internship.getStartDate() != null && internshipEffectiveEnd != null
+                && !today.isBefore(internship.getStartDate()) && !internshipEffectiveEnd.isBefore(internship.getStartDate())) {
+            LocalDate windowEnd = internshipEffectiveEnd.isBefore(today) ? internshipEffectiveEnd : today;
+            Long studentId = !records.isEmpty() && records.get(0).getStudent() != null
+                    ? records.get(0).getStudent().getId()
+                    : (internship.getOnboarding() != null && internship.getOnboarding().getStudent() != null
+                            ? internship.getOnboarding().getStudent().getId()
+                            : null);
             for (LocalDate d = internship.getStartDate(); !d.isAfter(windowEnd); d = d.plusDays(1)) {
                 boolean workingDay = isWorkingDay(internship, d);
                 boolean holiday = calendar.getHolidays().contains(d);
@@ -266,16 +272,17 @@ public class StudentAttendanceDirectoryService {
                 if (approvedExtra)
                     approvedExtraWorkingDays++;
 
-                if (workingDay && !holiday && !leave && !approvedHoliday
+                if ((workingDay || approvedExtra) && !holiday && !leave && !approvedHoliday
                         && isTrackedWorkingPolicy(internship, d, hybridConfiguredByInternship)) {
                     workingDays++;
                 }
             }
         }
 
-        // 3. Status mapping on applicable working days
-        Map<LocalDate, AttendanceResult> days = new HashMap<>();
-        Set<LocalDate> pendingDates = new HashSet<>();
+        // 3. Status mapping on applicable working days (each submission counts individually, up to 2 per day)
+        long pendingCount = 0;
+        long present = 0;
+        long absent = 0;
         Set<LocalDate> extraWorkDatesWithPresent = new HashSet<>();
         for (AttendanceRecord record : records) {
             if (record.getDeletedAt() != null)
@@ -284,8 +291,10 @@ public class StudentAttendanceDirectoryService {
             var curInternship = record.getInternship() != null ? record.getInternship() : internship;
             if (curInternship == null)
                 continue;
-            if ((curInternship.getStartDate() != null && date.isBefore(curInternship.getStartDate()))
-                    || (curInternship.getEndDate() != null && date.isAfter(curInternship.getEndDate())))
+            LocalDate curEffectiveEnd = effectiveEndDate(curInternship);
+            if (date.isAfter(today)
+                    || (curInternship.getStartDate() != null && date.isBefore(curInternship.getStartDate()))
+                    || (curEffectiveEnd != null && date.isAfter(curEffectiveEnd)))
                 continue;
 
             // If date is an approved holiday, it must not be PRESENT or ABSENT
@@ -308,7 +317,7 @@ public class StudentAttendanceDirectoryService {
                             AttendanceExceptionStatus.APPROVED);
 
             if (record.getAttendanceResult() == AttendanceResult.PENDING_MENTOR_REVIEW) {
-                pendingDates.add(date);
+                pendingCount++;
                 continue;
             }
             if (record.getAttendanceResult() != AttendanceResult.PRESENT
@@ -319,25 +328,19 @@ public class StudentAttendanceDirectoryService {
                 // Valid finalized PRESENT record counts on scheduled working days or approved
                 // extra workdays
                 if (isScheduledWorkingDay || isApprovedExtraWork) {
-                    days.merge(date, AttendanceResult.PRESENT, (a, b) -> AttendanceResult.PRESENT);
+                    present++;
                     if (!isScheduledWorkingDay) {
                         extraWorkDatesWithPresent.add(date);
                     }
                 }
             } else if (record.getAttendanceResult() == AttendanceResult.ABSENT || record.isAutomaticAbsent()) {
-                // Absent is only counted on scheduled working days (never on scheduled days
-                // off)
-                if (isScheduledWorkingDay) {
-                    days.merge(date, AttendanceResult.ABSENT,
-                            (a, b) -> a == AttendanceResult.PRESENT || b == AttendanceResult.PRESENT
-                                    ? AttendanceResult.PRESENT
-                                    : AttendanceResult.ABSENT);
+                // Absent is counted on scheduled working days or approved extra workdays
+                if (isScheduledWorkingDay || isApprovedExtraWork) {
+                    absent++;
                 }
             }
         }
-        long pendingDays = pendingDates.size();
-        long present = days.values().stream().filter(r -> r == AttendanceResult.PRESENT).count();
-        long absent = days.values().stream().filter(r -> r == AttendanceResult.ABSENT).count();
+        long pendingDays = pendingCount;
         long total = present + absent;
         long totalExtraWorkingDays = Math.max(approvedExtraWorkingDays, (long) extraWorkDatesWithPresent.size());
         return new Totals(submittedDays, present, absent, leaveDays, 0, holidays, workingDays, pendingDays, total,
@@ -360,6 +363,16 @@ public class StudentAttendanceDirectoryService {
         return !configured;
     }
 
+    private static LocalDate effectiveEndDate(InternshipDetails internship) {
+        if (internship == null) return null;
+        if (internship.isEarlyTerminated() && internship.getTerminatedAt() != null) {
+            LocalDate terminated = internship.getTerminatedAt().atZone(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate();
+            if (internship.getEndDate() == null || terminated.isBefore(internship.getEndDate())) {
+                return terminated;
+            }
+        }
+        return internship.getEndDate();
+    }
     private static boolean isWorkingDay(InternshipDetails internship, LocalDate date) {
         if (internship == null || date == null)
             return false;

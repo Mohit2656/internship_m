@@ -103,7 +103,7 @@ export function initialProfileForm(existing?: StudentProfile, institutional?: Pr
     return {
       ...emptyProfile,
       studentName: existing.studentName ?? institutional?.studentName ?? "",
-      branch: existing.branch ?? institutional?.branch ?? "COMPUTER_ENGINEERING",
+      branch: existing.branch ?? institutional?.branch ?? "COMPUTER_ENGINEERING_A",
       uid: existing.uid ?? institutional?.uid ?? "",
       rollNumber: existing.rollNumber ?? existing.uid ?? institutional?.uid ?? "",
       permanentAddress: existing.permanentAddress ?? "",
@@ -130,7 +130,7 @@ export function initialProfileForm(existing?: StudentProfile, institutional?: Pr
   return {
     ...emptyProfile,
     studentName: institutional?.studentName ?? "",
-    branch: institutional?.branch ?? "COMPUTER_ENGINEERING",
+    branch: institutional?.branch ?? "COMPUTER_ENGINEERING_A",
     uid: institutional?.uid ?? "",
     rollNumber: institutional?.uid ?? "",
     instituteEmail: institutional?.instituteEmail ?? "",
@@ -140,7 +140,7 @@ export function initialProfileForm(existing?: StudentProfile, institutional?: Pr
   };
 }
 
-export function profileReadOnlyFields(existing?: StudentProfile, institutional?: ProfilePrefill): Set<keyof ProfileFormData> {
+export function profileReadOnlyFields(_existing?: StudentProfile, _institutional?: ProfilePrefill): Set<keyof ProfileFormData> {
   return new Set<keyof ProfileFormData>();
 }
 

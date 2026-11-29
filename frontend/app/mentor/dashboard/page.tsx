@@ -129,15 +129,22 @@ function MentorDashboardContent() {
         .then((r) => r.data?.content ?? [])
         .catch(() => [] as MentorNotification[]),
       api
-        .get<any[]>("/mentor/weekly-progress")
-        .then((r) => (Array.isArray(r.data) ? r.data.filter((w) => w.status === "PENDING_MENTOR_REVIEW").length : 0))
+        .get<{ weeks?: Array<{ status: string }> } | Array<{ status: string }>>("/mentor/weekly-progress")
+        .then((r) => {
+          const list = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.weeks) ? r.data.weeks : [];
+          return list.filter((w) => w.status === "PENDING_MENTOR_REVIEW").length;
+        })
+        .catch(() => 0),
+      api
+        .get<Array<{ status: string }>>("/mentor/monthly-progress")
+        .then((r) => (Array.isArray(r.data) ? r.data.filter((m) => m.status === "PENDING_MENTOR_REVIEW").length : 0))
         .catch(() => 0),
     ])
-      .then(([profileRes, assignedRes, notifs, progressCount]) => {
+      .then(([profileRes, assignedRes, notifs, weeklyPending, monthlyPending]) => {
         setMentor(profileRes.data);
         setStudents(assignedRes.data);
         setNotifications(notifs);
-        setPendingProgressCount(progressCount);
+        setPendingProgressCount(weeklyPending + monthlyPending);
       })
       .catch(() => setError("Unable to load your mentor dashboard."))
       .finally(() => setLoading(false));

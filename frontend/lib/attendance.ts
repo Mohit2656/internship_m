@@ -49,14 +49,22 @@ export type Attendance = {
   acknowledgement?: AttendanceAcknowledgement | null;
 };
 
+export function isMentorOverriddenAutoAbsence(attendance: Attendance) {
+  return attendance.submissionType === "AUTO_ABSENT" && attendance.attendanceResult === "PRESENT";
+}
+
 export function attendanceLabel(attendance: Attendance) {
   if (attendance.attendanceResult === "PENDING_MENTOR_REVIEW") return "Pending mentor review";
   if (attendance.attendanceResult === "ABSENT") return "Absent";
+  if (isMentorOverriddenAutoAbsence(attendance)) return "Present — Mentor override";
   return `Present — ${livenessLabel(attendance.livenessStatus)}`;
 }
 
 export function isAutomaticAbsence(attendance: Attendance) {
-  return attendance.automaticAbsent === true || attendance.submissionType === "AUTO_ABSENT";
+  return (
+    attendance.attendanceResult === "ABSENT" &&
+    (attendance.automaticAbsent === true || attendance.submissionType === "AUTO_ABSENT")
+  );
 }
 
 export function isAttendanceChangedByMentor(attendance: Attendance): boolean {
@@ -137,7 +145,7 @@ export type AttendancePolicy = {
   attendanceAlreadySubmitted: boolean;
   configurationReady: boolean;
   workplaceStatus: "NOT_REQUIRED" | "DECLARATION_REQUIRED" | "AWAITING_MENTOR_APPROVAL" | "APPROVED";
-  lifecycleStatus: "NOT_STARTED" | "ACTIVE" | "ENDED" | "COMPLETED";
+  lifecycleStatus: "NOT_STARTED" | "ACTIVE" | "ENDED" | "COMPLETED" | "TERMINATED_EARLY";
   internshipStartDate: string;
   internshipEndDate: string;
   attendanceTrackingActive: boolean;

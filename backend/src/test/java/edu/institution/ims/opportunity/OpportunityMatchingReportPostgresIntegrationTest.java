@@ -64,14 +64,14 @@ class OpportunityMatchingReportPostgresIntegrationTest extends OpportunityMatchi
                 User ownAdmin = users.saveAndFlush(new User("match-rollback-admin-" + suffix + "@example.test", "unused", Role.ADMIN, true));
                 User ownStudent = users.saveAndFlush(new User(studentEmail, "unused", Role.STUDENT, true));
                 var profile = new StudentProfile(ownStudent);
-                profile.apply("Rollback Candidate", Branch.COMPUTER_ENGINEERING, "U" + ownStudent.getId(), "R" + ownStudent.getId(),
+                profile.apply("Rollback Candidate", Branch.COMPUTER_ENGINEERING_A, "U" + ownStudent.getId(), "R" + ownStudent.getId(),
                         "Address", null, studentEmail, studentEmail, "9876543210", "Guardian", "9876543211", "9876543212",
                         "O+", "Mentor", "9876543213", "Coordinator", "9876543214", "CDC", "9876543215", "2026-2027", 7);
                 profile.setEncryptedAadhaar("test-encrypted-value", "1234"); profiles.saveAndFlush(profile);
                 studentSkills.addOwn(UserPrincipal.from(ownStudent), new SkillNameRequest("Java"));
                 var request = new OpportunityRequest("Rollback Company", "Java Internship", "Build Java services", null,
                         "Pune", OpportunityMode.HYBRID, 3, BigDecimal.ZERO, "INR", LocalDate.now().plusDays(10), null,
-                        List.of(Branch.COMPUTER_ENGINEERING), List.of(), List.of("Java"), List.of());
+                        List.of(Branch.COMPUTER_ENGINEERING_A), List.of(), List.of("Java"), List.of());
                 long id = service.create(UserPrincipal.from(ownAdmin), request).id();
                 publishedId.set(id);
                 service.publish(id);

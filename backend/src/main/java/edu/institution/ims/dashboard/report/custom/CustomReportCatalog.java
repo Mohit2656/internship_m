@@ -115,7 +115,8 @@ public class CustomReportCatalog {
                 false, false, CATEGORICAL_OPERATORS, "coalesce(o.workflow_status, 'NOT_SECURED')");
         add("completionStatus", "Internship Completion Status", "Internship Information", Kind.CATEGORICAL,
                 List.of(new Choice("NOT_STARTED", "Not Started"), new Choice("IN_PROGRESS", "In Progress"),
-                        new Choice("COMPLETION_PENDING", "Completion Pending"), new Choice("COMPLETED", "Completed")),
+                        new Choice("COMPLETION_PENDING", "Completion Pending"), new Choice("COMPLETED", "Completed"),
+                        new Choice("TERMINATED_EARLY", "Terminated Early")),
                 false, false, CATEGORICAL_OPERATORS, "case when i.id is null then null else " + edu.institution.ims.internship.InternshipCompletionService.STATUS_SQL + " end");
         add("completionDate", "Completion Date", "Internship Information", Kind.DATETIME,
                 null, false, false, DATE_OPERATORS, edu.institution.ims.internship.InternshipCompletionService.COMPLETION_DATE_SQL);
@@ -167,7 +168,7 @@ public class CustomReportCatalog {
                 false, false, CATEGORICAL_OPERATORS, "case when a.id is not null then 'ASSIGNED' else 'UNASSIGNED' end");
         add("workplaceApprovalStatus", "Workplace Approval Status", "Mentor Information", Kind.CATEGORICAL,
                 List.of(new Choice("APPROVED", "Approved"), new Choice("PENDING", "Pending"), new Choice("NOT_CONFIGURED", "Not Configured")),
-                false, false, CATEGORICAL_OPERATORS, "case when loc.id is null then 'NOT_CONFIGURED' when loc.verified = true then 'APPROVED' else 'PENDING' end");
+                false, false, CATEGORICAL_OPERATORS, "case when loc.id is null then 'NOT_CONFIGURED' when loc.status = 'APPROVED' then 'APPROVED' else 'PENDING' end");
 
         // --- F. Progress and Document Information ---
         add("weeklyProgressCount", "Weekly Reports Submitted", "Progress and Document Information", Kind.NUMBER,

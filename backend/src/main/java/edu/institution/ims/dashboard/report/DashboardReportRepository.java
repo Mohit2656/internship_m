@@ -33,13 +33,14 @@ public class DashboardReportRepository {
             left join mentor_student_assignments a on a.student_user_id = u.id and a.active = true
             left join users mu on mu.id = a.mentor_user_id
             left join mentor_profiles mp on mp.user_id = a.mentor_user_id
-            left join internship_onboarding o on o.student_user_id = u.id
-            left join internship_details i on i.onboarding_id = o.id
+            left join internship_onboarding o on o.student_user_id = u.id and o.internship_number = 1
+            left join internship_details i on i.onboarding_id = o.id and i.deleted_at is null
             left join users cr on cr.id=i.completion_reviewer_id
             left join student_professional_profiles pp on pp.student_user_id = u.id
             left join student_resumes r on r.professional_profile_id = pp.id and r.is_active = true
             left join resume_analyses ra on ra.resume_id = r.id
-            left join attendance_records t on t.student_user_id = u.id and t.attendance_date = :attendanceDate and t.deleted_at is null
+            left join attendance_records t on t.student_user_id = u.id and t.internship_id = i.id and t.attendance_date = :attendanceDate and t.deleted_at is null
+                and t.id = (select min(t2.id) from attendance_records t2 where t2.student_user_id = u.id and t2.internship_id = i.id and t2.attendance_date = :attendanceDate and t2.deleted_at is null)
             left join attendance_evidence te on te.attendance_id = t.id
             left join hybrid_work_schedule hs on hs.internship_id = i.id and hs.day_of_week = :dayOfWeek
             """;

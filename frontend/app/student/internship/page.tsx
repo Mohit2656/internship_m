@@ -7,12 +7,12 @@ import { AppFrame } from "@/components/AppFrame";
 import { InternshipSlotsSection } from "@/components/InternshipSlotsSection";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { BackButton } from "@/components/BackButton";
+import { DocumentPreviewModal } from "@/components/DocumentPreviewModal";
 import { StudentCompletionGate } from "@/components/StudentCompletionGate";
 import { WorkflowBadge } from "@/components/WorkflowBadge";
 import { ApiError, api } from "@/lib/api";
 import {
   DocumentType,
-  downloadDocument,
   fileSize,
   InternshipOnboarding,
   InternshipSource,
@@ -21,8 +21,6 @@ import {
 import {
   getSelectedInternship,
   setSelectedInternship,
-  getStatusBadgeClass,
-  InternshipStatusBadge,
 } from "@/lib/internship-selection";
 import { internshipDisplayLabel } from "@/lib/internship-label";
 
@@ -40,6 +38,7 @@ export default function InternshipOnboardingPage() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [diaryConfirmed, setDiaryConfirmed] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ id: number; name: string; contentType: string | null } | null>(null);
 
   const load = useCallback(async (tabNumber: 1 | 2) => {
     setLoading(true);
@@ -146,18 +145,6 @@ export default function InternshipOnboardingPage() {
     }
   }
 
-  async function download(id: number, name: string) {
-    setBusy(`download-${id}`);
-    setError("");
-    try {
-      await downloadDocument(`/student/internship-onboarding/documents/${id}/download`, name);
-    } catch (cause) {
-      setError(message(cause));
-    } finally {
-      setBusy("");
-    }
-  }
-
   async function confirmDiary() {
     setBusy("diary");
     setError("");
@@ -174,17 +161,6 @@ export default function InternshipOnboardingPage() {
       setBusy("");
     }
   }
-
-  const statusBadge: InternshipStatusBadge =
-    onboarding?.workflowStatus === "INTERNSHIP_DETAILS_COMPLETE"
-      ? "Completed"
-      : onboarding?.workflowStatus === "DIARY_ISSUED"
-      ? "Active"
-      : onboarding?.workflowStatus === "DOCUMENTS_COMPLETE"
-      ? "Pending Approval"
-      : onboarding?.workflowStatus === "NOT_SECURED"
-      ? "Not Requested"
-      : "Active";
 
   const slot2Blocked =
     activeTab === 2 &&
@@ -227,7 +203,7 @@ export default function InternshipOnboardingPage() {
                 You must have an approved request from the III Cell before starting the onboarding and documentation process for a second internship.
               </p>
               <div className="mt-6">
-                <Link href="/student/internship/details" className="ui-button text-sm">
+                <Link href="/student/internship/details?tab=2" className="ui-button text-sm">
                   View Internship 2 Request Status
                 </Link>
               </div>
@@ -304,40 +280,44 @@ export default function InternshipOnboardingPage() {
                     {onboarding.documents.map((document) => (
                       <div
                         key={document.documentType}
-                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-4"
+                        className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold">
                             <span className={document.uploaded ? "text-emerald-600" : "text-slate-400"}>
                               {document.uploaded ? "✓" : "○"}
                             </span>{" "}
                             {document.documentTypeLabel}
                           </p>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 truncate text-xs text-slate-500">
                             {document.uploaded
                               ? `${document.originalFileName} · ${fileSize(document.fileSize)}`
                               : "Required"}
                           </p>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                           {document.uploaded && document.id && (
                             <button
+                              type="button"
                               data-button-variant="outline"
                               disabled={!!busy}
-                              onClick={() => download(document.id!, document.originalFileName!)}
+                              onClick={() => setPreviewDoc({ id: document.id!, name: document.originalFileName || document.documentTypeLabel, contentType: document.contentType ?? null })}
                               className="text-xs"
                             >
                               View
                             </button>
                           )}
                           <label
-                            className={`cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold ${
+                            data-button-variant={document.uploaded ? "outline" : undefined}
+                            aria-disabled={!!busy || undefined}
+                            className={`ui-button cursor-pointer text-xs ${
                               busy ? "pointer-events-none opacity-50" : ""
-                            } ${document.uploaded ? "border border-slate-300" : "bg-blue-700 text-white"}`}
+                            }`}
                           >
                             {busy === document.documentType ? "Uploading…" : document.uploaded ? "Replace" : "Upload"}
                             <input
                               type="file"
+                              disabled={!!busy}
                               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                               onChange={(event) => upload(document.documentType, event)}
                               className="sr-only"
@@ -394,6 +374,15 @@ export default function InternshipOnboardingPage() {
             </div>
           )}
         </main>
+        {previewDoc && (
+          <DocumentPreviewModal
+            contentType={previewDoc.contentType}
+            downloadUrl={`/student/internship-onboarding/documents/${previewDoc.id}/download`}
+            viewUrl={`/student/internship-onboarding/documents/${previewDoc.id}/view`}
+            fileName={previewDoc.name}
+            onClose={() => setPreviewDoc(null)}
+          />
+        )}
         </StudentCompletionGate>
       </AppFrame>
     </ProtectedRoute>

@@ -18,7 +18,7 @@ const imported = {
   studentName: "Institutional Student",
   uid: "23001107",
   instituteEmail: "student@college.edu",
-  branch: "COMPUTER_ENGINEERING",
+  branch: "COMPUTER_ENGINEERING_A",
   branchLabel: "Computer Engineering",
   semester: 7,
   readOnlyFields: ["studentName", "uid", "instituteEmail", "branch", "semester"]
@@ -105,7 +105,7 @@ test("editing name, institutional email, branch, and semester sends updated prof
   h.input("uid").props.onChange({ target: { value: "UPDATED-UID" } });
   h.input("studentName").props.onChange({ target: { value: "Updated Student" } });
   h.input("instituteEmail").props.onChange({ target: { value: "updated.student@college.edu" } });
-  h.select("branch").props.onChange({ target: { value: "INFORMATION_TECHNOLOGY" } });
+  h.select("branch").props.onChange({ target: { value: "COMPUTER_ENGINEERING_B" } });
   h.select("semester").props.onChange({ target: { value: "8" } });
   await h.submit();
 
@@ -117,7 +117,7 @@ test("editing name, institutional email, branch, and semester sends updated prof
   assert.equal(payload.uid, "UPDATED-UID");
   assert.equal(payload.rollNumber, "UPDATED-UID");
   assert.equal(payload.instituteEmail, "updated.student@college.edu");
-  assert.equal(payload.branch, "INFORMATION_TECHNOLOGY");
+  assert.equal(payload.branch, "COMPUTER_ENGINEERING_B");
   assert.equal(payload.semester, 8);
   assert.equal(payload.personalEmail, "updated@example.com");
   assert.equal(payload.phoneNumber, "+91 98765 43219");
@@ -145,8 +145,8 @@ test("existing values and identifiers remain intact when account prefill differs
     id: 9,
     studentName: "Existing Name",
     uid: "EXISTING-UID",
-    branch: "MECHANICAL",
-    branchLabel: "Mechanical",
+    branch: "COMPUTER_ENGINEERING_B",
+    branchLabel: "COMPUTER_ENGINEERING_B",
     instituteEmail: "existing@college.edu",
     semester: 8,
     currentAddress: null,
@@ -160,7 +160,7 @@ test("existing values and identifiers remain intact when account prefill differs
   assert.equal(h.input("uid").props.value, "EXISTING-UID");
   assert.equal(h.input("studentName").props.readOnly, false);
   assert.equal(h.input("instituteEmail").props.readOnly, false);
-  assert.equal(h.select("branch").props.value, "MECHANICAL");
+  assert.equal(h.select("branch").props.value, "COMPUTER_ENGINEERING_B");
   assert.equal(h.select("semester").props.value, "8");
 
   h.input("phoneNumber").props.onChange({ target: { value: "+91 98765 43219" } });

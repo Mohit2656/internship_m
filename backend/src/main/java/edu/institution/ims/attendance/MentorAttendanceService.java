@@ -37,13 +37,14 @@ public class MentorAttendanceService {
                 assignments.findAllByMentorIdAndActiveTrueOrderByStudentEmailAsc(principal.id());
         if (current.isEmpty()) return List.of();
         List<Long> studentIds = current.stream().map(a -> a.getStudent().getId()).toList();
-        List<InternshipDetails> studentInternships = internships.findAllByOnboardingStudentIdIn(studentIds);
+        List<InternshipDetails> studentInternships = internships.findAllByOnboardingStudentIdIn(studentIds).stream()
+                .filter(i -> !i.isDeleted() && !i.isEarlyTerminated())
+                .toList();
+        LocalDate today = edu.institution.ims.internship.InternshipLifecycle.today(clock);
         Map<Long, AttendanceRecord> attendanceByInternship = new HashMap<>();
-        attendance.findAllByStudentIdInAndAttendanceDate(studentIds, LocalDate.now(clock))
+        attendance.findAllByStudentIdInAndAttendanceDate(studentIds, today)
                 .stream().filter(a -> a.getInternship() != null)
                 .forEach(a -> attendanceByInternship.putIfAbsent(a.getInternship().getId(), a));
-
-        LocalDate today = LocalDate.now(clock);
         Map<Long,User> assignedStudents=current.stream().collect(Collectors.toMap(a->a.getStudent().getId(),MentorStudentAssignment::getStudent));
         return studentInternships.stream()
                 .filter(i -> assignedStudents.containsKey(i.getOnboarding().getStudent().getId()))
@@ -60,11 +61,11 @@ public class MentorAttendanceService {
         return new MentorStudentAttendanceResponse(student.getId(), internship.getId(), internship.getOnboarding().getInternshipNumber(),
                 profile == null ? account == null ? null : account.getStudentName() : profile.getStudentName(),
                 profile == null ? account == null ? null : account.getUid() : profile.getUid(),
-                profile == null ? null : profile.getBranch().getLabel(),
-                profile == null ? account == null ? null : account.getSemester() : profile.getSemester(),
+                profile == null || profile.getBranch() == null ? null : profile.getBranch().getLabel(),
+                profile != null && profile.getSemester() != null ? profile.getSemester() : (account == null ? null : account.getSemester()),
                 internship == null ? null : internship.getCompanyName(),
-                internship == null ? null : internship.getInternshipMode().name(),
-                internship == null ? null : internship.getInternshipMode().getLabel(),
+                internship == null || internship.getInternshipMode() == null ? null : internship.getInternshipMode().name(),
+                internship == null || internship.getInternshipMode() == null ? null : internship.getInternshipMode().getLabel(),
                 internship == null ? null : policies.resolve(internship, today).todayWorkMode(),
                 attendance == null ? null : AttendanceService.response(attendance));
     }

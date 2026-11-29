@@ -37,13 +37,12 @@ public class StudentProfileService {
         StudentAccount account = user.getStudentAccount();
         StudentProfile profile = profiles.findByUserId(principal.id()).orElse(null);
         var readOnlyFields = new ArrayList<String>();
-        readOnlyFields.add("branch");
         readOnlyFields.add("facultyMentorName");
         readOnlyFields.add("facultyMentorContact");
         if (account != null && account.getSemester() != null) {
             readOnlyFields.add("semester");
         }
-        Branch branch = profile == null ? Branch.COMPUTER_ENGINEERING : (profile.getBranch() != null ? profile.getBranch() : Branch.COMPUTER_ENGINEERING);
+        Branch branch = profile == null ? Branch.COMPUTER_ENGINEERING_A : (profile.getBranch() != null ? profile.getBranch() : Branch.COMPUTER_ENGINEERING_A);
         MentorDetails mentor = mentorDetails(principal.id());
         Integer semester = profile != null ? profile.getSemester() : (account != null ? account.getSemester() : null);
         String name = profile != null ? profile.getStudentName() : (account != null ? clean(account.getStudentName()) : null);
@@ -54,26 +53,29 @@ public class StudentProfileService {
 
     @Transactional
     public StudentProfileResponse createOwn(UserPrincipal principal, StudentProfileRequest request) {
+        if (!WorkflowUserLocks.student(jdbc, principal.id(), true)) {
+            throw new ProfileConflictException("STUDENT_ACCOUNT_INACTIVE", "Deactivated students cannot create their profile");
+        }
         if (profiles.existsByUserId(principal.id())) {
             throw new ProfileConflictException("PROFILE_ALREADY_EXISTS", "A student profile already exists for this account");
         }
         User user = users.findById(principal.id()).filter(u -> u.getRole() == Role.STUDENT).orElseThrow(ProfileNotFoundException::new);
         StudentAccount account = user.getStudentAccount();
 
-        String uid = clean(request.uid());
+        String uid = nullable(request.uid());
         if (uid == null && account != null) {
-            uid = clean(account.getUid());
+            uid = nullable(account.getUid());
         }
 
-        String instituteEmail = email(request.instituteEmail());
+        String instituteEmail = nullable(email(request.instituteEmail()));
         if (instituteEmail == null) {
-            instituteEmail = email(user.getEmail());
+            instituteEmail = nullable(email(user.getEmail()));
         }
 
-        Branch branch = Branch.COMPUTER_ENGINEERING;
-        String studentName = clean(request.studentName());
+        Branch branch = request.branch() != null ? request.branch() : Branch.COMPUTER_ENGINEERING_A;
+        String studentName = nullable(request.studentName());
         if (studentName == null && account != null) {
-            studentName = clean(account.getStudentName());
+            studentName = nullable(account.getStudentName());
         }
 
         Integer semester = account != null && account.getSemester() != null
@@ -84,14 +86,14 @@ public class StudentProfileService {
 
         StudentProfile profile = new StudentProfile(user);
         MentorDetails mentor = mentorDetails(user.getId());
-        String facultyMentorName = mentor.name() != null ? mentor.name() : clean(request.facultyMentorName());
-        String facultyMentorContact = mentor.contact() != null ? mentor.contact() : clean(request.facultyMentorContact());
+        String facultyMentorName = mentor.name() != null ? mentor.name() : nullable(request.facultyMentorName());
+        String facultyMentorContact = mentor.contact() != null ? mentor.contact() : nullable(request.facultyMentorContact());
 
-        profile.apply(studentName, branch, uid, uid, clean(request.permanentAddress()), nullable(request.currentAddress()),
-                email(request.personalEmail()), instituteEmail, clean(request.phoneNumber()), clean(request.guardianName()), clean(request.guardianContact()),
-                clean(request.emergencyContact()), clean(request.bloodGroup()), facultyMentorName, facultyMentorContact,
-                clean(request.internshipCoordinatorName()), clean(request.internshipCoordinatorContact()), clean(request.cdcCoordinatorName()),
-                clean(request.cdcCoordinatorContact()), clean(request.academicYear()), semester);
+        profile.apply(studentName, branch, uid, uid, nullable(request.permanentAddress()), nullable(request.currentAddress()),
+                nullable(email(request.personalEmail())), instituteEmail, nullable(request.phoneNumber()), nullable(request.guardianName()), nullable(request.guardianContact()),
+                nullable(request.emergencyContact()), nullable(request.bloodGroup()), facultyMentorName, facultyMentorContact,
+                nullable(request.internshipCoordinatorName()), nullable(request.internshipCoordinatorContact()), nullable(request.cdcCoordinatorName()),
+                nullable(request.cdcCoordinatorContact()), nullable(request.academicYear()), semester);
         profile.setCurrentCgpa(request.currentCgpa());
 
         String aadhaar = normalizedAadhaar(request.aadhaarNumber());
@@ -125,9 +127,9 @@ public class StudentProfileService {
                 ? clean(request.studentName())
                 : profile.getStudentName();
 
-        Branch branch = profile.getBranch() != null
-                ? profile.getBranch()
-                : (request.branch() != null ? request.branch() : Branch.COMPUTER_ENGINEERING);
+        Branch branch = request.branch() != null
+                ? request.branch()
+                : (profile.getBranch() != null ? profile.getBranch() : Branch.COMPUTER_ENGINEERING_A);
 
         String uid = request.uid() != null && !request.uid().isBlank()
                 ? clean(request.uid())

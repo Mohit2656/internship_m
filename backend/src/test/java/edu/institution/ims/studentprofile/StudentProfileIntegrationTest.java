@@ -26,6 +26,7 @@ class StudentProfileIntegrationTest {
     @Autowired MockMvc mvc; @Autowired ObjectMapper json; @Autowired UserRepository users; @Autowired StudentAccountRepository accounts;
     @Autowired StudentProfileRepository profiles; @Autowired PasswordEncoder encoder;
     @Autowired MentorProfileRepository mentorProfiles; @Autowired MentorStudentAssignmentRepository assignments;
+    @Autowired edu.institution.ims.academicsession.AcademicSessionService academicSessions;
     User admin; User studentA; User studentB; Cookie adminCookie; Cookie studentACookie; Cookie studentBCookie;
 
     @BeforeEach void setUp() throws Exception {
@@ -114,21 +115,21 @@ class StudentProfileIntegrationTest {
         mvc.perform(get("/api/v1/student/profile/prefill").cookie(importedCookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.studentName").value("Imported Student")).andExpect(jsonPath("$.semester").value(7))
                 .andExpect(jsonPath("$.uid").value("23001107")).andExpect(jsonPath("$.instituteEmail").value("imported@college.edu"))
-                .andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING"))
-                .andExpect(jsonPath("$.readOnlyFields", org.hamcrest.Matchers.containsInAnyOrder("branch", "semester", "facultyMentorName", "facultyMentorContact")));
+                .andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING_A"))
+                .andExpect(jsonPath("$.readOnlyFields", org.hamcrest.Matchers.containsInAnyOrder("semester", "facultyMentorName", "facultyMentorContact")));
 
-        Map<String,Object> submitted = profile("Imported", "changed-uid", "changed@college.edu"); submitted.put("branch", "ELECTRICAL"); submitted.put("semester", 4);
+        Map<String,Object> submitted = profile("Imported", "changed-uid", "changed@college.edu"); submitted.put("branch", "COMPUTER_ENGINEERING_B"); submitted.put("semester", 4);
         mvc.perform(post("/api/v1/student/profile").cookie(importedCookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(submitted)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.uid").value("changed-uid")).andExpect(jsonPath("$.rollNumber").value("changed-uid"))
-                .andExpect(jsonPath("$.instituteEmail").value("changed@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING"))
+                .andExpect(jsonPath("$.instituteEmail").value("changed@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING_B"))
                 .andExpect(jsonPath("$.studentName").value("Student Imported")).andExpect(jsonPath("$.semester").value(7));
 
-        submitted.put("uid", "another-uid"); submitted.put("instituteEmail", "another@college.edu"); submitted.put("branch", "MECHANICAL"); submitted.put("aadhaarNumber", "");
+        submitted.put("uid", "another-uid"); submitted.put("instituteEmail", "another@college.edu"); submitted.put("branch", "COMPUTER_ENGINEERING_A"); submitted.put("aadhaarNumber", "");
         submitted.put("studentName", "Manipulated Name"); submitted.put("semester", 8); submitted.put("personalEmail", "updated@example.com");
         submitted.put("phoneNumber", "+91 98765 43219"); submitted.put("currentAddress", "Updated internship address");
         mvc.perform(put("/api/v1/student/profile").cookie(importedCookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(submitted)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.uid").value("another-uid")).andExpect(jsonPath("$.rollNumber").value("another-uid"))
-                .andExpect(jsonPath("$.instituteEmail").value("another@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING"))
+                .andExpect(jsonPath("$.instituteEmail").value("another@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING_A"))
                 .andExpect(jsonPath("$.studentName").value("Manipulated Name")).andExpect(jsonPath("$.semester").value(7))
                 .andExpect(jsonPath("$.personalEmail").value("updated@example.com")).andExpect(jsonPath("$.phoneNumber").value("+91 98765 43219"))
                 .andExpect(jsonPath("$.currentAddress").value("Updated internship address"));
@@ -147,14 +148,14 @@ class StudentProfileIntegrationTest {
         mvc.perform(get("/api/v1/admin/students/" + imported.getId()).cookie(login(mentor.getEmail(), "MentorPassword!23"))).andExpect(status().isForbidden());
     }
 
-    @Test void bootstrapAccountsKeepPrefilledNameAndEmailEditableWhileBranchIsProtected() throws Exception {
+    @Test void bootstrapAccountsKeepPrefilledNameAndEmailEditableAndSaveBranchSection() throws Exception {
         mvc.perform(get("/api/v1/student/profile/prefill").cookie(studentACookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.instituteEmail").value(studentA.getEmail()))
-                .andExpect(jsonPath("$.readOnlyFields", org.hamcrest.Matchers.containsInAnyOrder("branch", "facultyMentorName", "facultyMentorContact")));
-        Map<String,Object> submitted = profile("A", "LEGACY-UID", "manipulated@college.edu"); submitted.put("branch", "MECHANICAL"); submitted.put("semester", 6);
+                .andExpect(jsonPath("$.readOnlyFields", org.hamcrest.Matchers.containsInAnyOrder("facultyMentorName", "facultyMentorContact")));
+        Map<String,Object> submitted = profile("A", "LEGACY-UID", "manipulated@college.edu"); submitted.put("branch", "COMPUTER_ENGINEERING_B"); submitted.put("semester", 6);
         mvc.perform(post("/api/v1/student/profile").cookie(studentACookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(submitted)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.uid").value("LEGACY-UID"))
-                .andExpect(jsonPath("$.instituteEmail").value("manipulated@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING"))
+                .andExpect(jsonPath("$.instituteEmail").value("manipulated@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING_B"))
                 .andExpect(jsonPath("$.studentName").value("Student A")).andExpect(jsonPath("$.semester").value(6));
         submitted.put("studentName", "Student A Updated"); submitted.put("semester", 8); submitted.put("uid", "CHANGED-UID"); submitted.put("aadhaarNumber", "");
         mvc.perform(put("/api/v1/student/profile").cookie(studentACookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(submitted)))
@@ -169,20 +170,20 @@ class StudentProfileIntegrationTest {
         accounts.save(new StudentAccount(imported, "Institutional Name", "IMPORTED-UID", 7));
         Cookie cookie = login(imported.getEmail(), "StudentPassword!23"); create(cookie, profile("Imported", "submitted-uid", "submitted@college.edu"));
         StudentProfile saved = profiles.findByUserId(imported.getId()).orElseThrow();
-        saved.apply("Existing Name", Branch.MECHANICAL, "EXISTING-UID", saved.getRollNumber(), saved.getPermanentAddress(), saved.getCurrentAddress(),
+        saved.apply("Existing Name", Branch.COMPUTER_ENGINEERING_B, "EXISTING-UID", saved.getRollNumber(), saved.getPermanentAddress(), saved.getCurrentAddress(),
                 saved.getPersonalEmail(), "existing@college.edu", saved.getPhoneNumber(), saved.getGuardianName(), saved.getGuardianContact(), saved.getEmergencyContact(),
                 saved.getBloodGroup(), saved.getFacultyMentorName(), saved.getFacultyMentorContact(), saved.getInternshipCoordinatorName(), saved.getInternshipCoordinatorContact(),
                 saved.getCdcCoordinatorName(), saved.getCdcCoordinatorContact(), saved.getAcademicYear(), 8);
         profiles.saveAndFlush(saved);
         mvc.perform(get("/api/v1/student/profile/prefill").cookie(cookie)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.studentName").value("Existing Name")).andExpect(jsonPath("$.uid").value("EXISTING-UID"))
-                .andExpect(jsonPath("$.instituteEmail").value("existing@college.edu")).andExpect(jsonPath("$.branch").value("MECHANICAL"))
+                .andExpect(jsonPath("$.instituteEmail").value("existing@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING_B"))
                 .andExpect(jsonPath("$.semester").value(8));
-        Map<String,Object> update = profile("Replacement", "replacement-uid", "replacement@college.edu"); update.put("phoneNumber", "+91 98765 43219");
+        Map<String,Object> update = profile("Replacement", "replacement-uid", "replacement@college.edu"); update.remove("branch"); update.put("phoneNumber", "+91 98765 43219");
         mvc.perform(put("/api/v1/student/profile").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(update)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.studentName").value("Student Replacement")).andExpect(jsonPath("$.uid").value("replacement-uid"))
                 .andExpect(jsonPath("$.rollNumber").value("replacement-uid"))
-                .andExpect(jsonPath("$.instituteEmail").value("replacement@college.edu")).andExpect(jsonPath("$.branch").value("MECHANICAL"))
+                .andExpect(jsonPath("$.instituteEmail").value("replacement@college.edu")).andExpect(jsonPath("$.branch").value("COMPUTER_ENGINEERING_B"))
                 .andExpect(jsonPath("$.semester").value(8)).andExpect(jsonPath("$.phoneNumber").value("+91 98765 43219"));
         assertThat(users.findById(imported.getId()).orElseThrow().getEmail()).isEqualTo("imported@college.edu");
         assertThat(accounts.findByUserId(imported.getId()).orElseThrow().getUid()).isEqualTo("replacement-uid");
@@ -300,11 +301,18 @@ class StudentProfileIntegrationTest {
                 .isEqualTo(mentor.getId());
     }
 
-    private User student(String email, String password) { User user = users.save(new User(email, encoder.encode(password), Role.STUDENT, true)); accounts.save(new StudentAccount(user)); return user; }
+    private User student(String email, String password) {
+        User user = new User(email, encoder.encode(password), Role.STUDENT, true);
+        Long activeSession = academicSessions.activeId();
+        if (activeSession != null) user.assignAcademicSession(activeSession);
+        users.save(user);
+        accounts.save(new StudentAccount(user));
+        return user;
+    }
     private Cookie login(String email, String password) throws Exception { return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new LoginRequest(email, password)))).andReturn().getResponse().getCookie("ims_auth"); }
     private void create(Cookie cookie, Map<String,Object> data) throws Exception { mvc.perform(post("/api/v1/student/profile").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(data))).andExpect(status().isCreated()); }
     private Map<String,Object> profile(String suffix, String uid, String instituteEmail) {
-        Map<String,Object> p = new LinkedHashMap<>(); p.put("studentName", "Student " + suffix); p.put("branch", "COMPUTER_ENGINEERING"); p.put("uid", uid); p.put("rollNumber", "ROLL-" + suffix);
+        Map<String,Object> p = new LinkedHashMap<>(); p.put("studentName", "Student " + suffix); p.put("branch", "COMPUTER_ENGINEERING_A"); p.put("uid", uid); p.put("rollNumber", "ROLL-" + suffix);
         p.put("permanentAddress", "Permanent address " + suffix); p.put("currentAddress", ""); p.put("personalEmail", "personal" + suffix.toLowerCase() + "@example.com"); p.put("instituteEmail", instituteEmail);
         p.put("phoneNumber", "+91 98765 43210"); p.put("guardianName", "Guardian " + suffix); p.put("guardianContact", "+91 98765 43211"); p.put("emergencyContact", "+91 98765 43212");
         p.put("bloodGroup", "O+"); p.put("aadhaarNumber", "123456789012"); p.put("facultyMentorName", "Faculty Mentor"); p.put("facultyMentorContact", "+91 98765 43213");

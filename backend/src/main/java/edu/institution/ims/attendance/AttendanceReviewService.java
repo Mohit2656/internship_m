@@ -76,11 +76,13 @@ public class AttendanceReviewService {
         attendance.saveAndFlush(record);
         jdbc.update("insert into attendance_review_audit(attendance_id,assignment_id,revision,previous_status,status,reviewer_id,reviewer_name,reviewed_at,reason) values (?,?,?,?,?,?,?,?,?)",
                 id,assignment.getId(),review.getRevision(),previous.status().name(),review.getStatus().name(),actor.getId(),name,Timestamp.from(at),reason);
-
+        String attendanceLink = record.getInternship() != null
+                ? "/student/attendance?internshipId=" + record.getInternship().getId()
+                : "/student/attendance";
         notifications.create(studentId,"attendance-review:"+id+":"+review.getRevision(),"ATTENDANCE_"+request.status().name(),
                 notificationText,
                 notificationText,
-                reason,name,"/student/attendance",at);
+                reason,name,attendanceLink,at);
         return AttendanceService.response(record);
     }
 

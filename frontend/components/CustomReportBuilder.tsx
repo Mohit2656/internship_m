@@ -633,7 +633,7 @@ export function CustomReportBuilder({ initialReport, onSaved }: CustomReportBuil
         setSortDirection("ASC");
         setFilterGroup({
           conjunction: "AND",
-          rules: [{ field: "completionStatus", operator: "EQUALS", value: "PENDING" }],
+          rules: [{ field: "completionStatus", operator: "EQUALS", value: "COMPLETION_PENDING" }],
           groups: [],
         });
         break;

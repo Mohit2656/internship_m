@@ -104,41 +104,49 @@ public class InternshipCompletionService {
                 +"from internship_details i join internship_onboarding o on o.id=i.onboarding_id join users u on u.id=o.student_user_id "
                 +"left join student_profiles p on p.user_id=u.id left join student_accounts a on a.user_id=u.id left join academic_sessions s on s.id=u.academic_session_id "
                 +"left join users r on r.id=i.completion_reviewer_id where i.id=?",i.getId());
+        LocalDate effectiveEnd = i.isEarlyTerminated() && i.getTerminatedAt() != null
+                ? min(i.getEndDate() != null ? i.getEndDate() : InternshipLifecycle.today(clock),
+                        i.getTerminatedAt().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate())
+                : i.getEndDate();
         List<String> blockers=new ArrayList<>(); int weeks=0,months=0,submitted=0,approved=0;
-        try { weeks=InternshipDuration.generatedWeeks(i.getStartDate(),i.getEndDate()); }
-        catch(RuntimeException invalid) { blockers.add("Internship dates need administrative review"); }
+        if(i.getStartDate()!=null && effectiveEnd!=null) {
+            try { weeks=InternshipDuration.generatedWeeks(i.getStartDate(),effectiveEnd); }
+            catch(RuntimeException invalid) { blockers.add("Internship dates need administrative review"); }
+        }
         List<ReportPeriod> weeklyReports=jdbc.query("select p.week_number as period_number,p.period_start,p.period_end,r.review_status,r.reviewer_id,r.reviewed_at from weekly_internship_periods p join weekly_progress_reports r on r.period_id=p.id where p.internship_id=? and p.active=true",InternshipCompletionService::reportPeriod,i.getId());
         List<ReportPeriod> monthlyReports=jdbc.query("select report_month_number as period_number,period_start,period_end,review_status,reviewer_id,reviewed_at from monthly_progress_reports where student_internship_id=? and deleted_at is null",InternshipCompletionService::reportPeriod,i.getId());
         // Derive every expected period from the actual dates. Missing generated rows,
         // wrong bounds, deleted reports or legacy null review states cannot pass.
-        for(int w=1;w<=weeks;w++) {
-            LocalDate start=i.getStartDate().plusWeeks(w-1L), end=min(start.plusDays(6),i.getEndDate());
-            final int number=w;
-            var report=weeklyReports.stream().filter(r->r.number()==number && r.start().equals(start) && r.end().equals(end)).findFirst();
-            if(report.isPresent()) { submitted++; if(report.get().approved()) approved++; }
-        }
-        if(weeks>0) for(LocalDate start=i.getStartDate();!start.isAfter(i.getEndDate());start=i.getStartDate().plusMonths(months)) {
-            months++; LocalDate end=min(i.getStartDate().plusMonths(months).minusDays(1),i.getEndDate());
-            final int number=months; final LocalDate periodStart=start;
-            var report=monthlyReports.stream().filter(r->r.number()==number && r.start().equals(periodStart) && r.end().equals(end)).findFirst();
-            if(report.isPresent()) { submitted++; if(report.get().approved()) approved++; }
+        if(weeks>0 && effectiveEnd!=null) {
+            for(int w=1;w<=weeks;w++) {
+                LocalDate start=i.getStartDate().plusWeeks(w-1L), end=min(start.plusDays(6),effectiveEnd);
+                final int number=w;
+                var report=weeklyReports.stream().filter(r->r.number()==number && r.start().equals(start) && r.end().equals(end)).findFirst();
+                if(report.isPresent()) { submitted++; if(report.get().approved()) approved++; }
+            }
+            for(LocalDate start=i.getStartDate();!start.isAfter(effectiveEnd);start=i.getStartDate().plusMonths(months)) {
+                months++; LocalDate end=min(i.getStartDate().plusMonths(months).minusDays(1),effectiveEnd);
+                final int number=months; final LocalDate periodStart=start;
+                var report=monthlyReports.stream().filter(r->r.number()==number && r.start().equals(periodStart) && r.end().equals(end)).findFirst();
+                if(report.isPresent()) { submitted++; if(report.get().approved()) approved++; }
+            }
         }
         int required=weeks+months;
         if(i.getOnboarding().getWorkflowStatus()!=WorkflowStatus.INTERNSHIP_DETAILS_COMPLETE) blockers.add("Complete internship registration and diary issuance");
         if(!Boolean.TRUE.equals(row.get("student_active"))) blockers.add("Student account is deactivated; new completion actions are unavailable");
         if(row.get("academic_session_id")==null) blockers.add("Academic session membership is not recorded; IIIC must review this legacy account");
-        if(i.getEndDate().isAfter(LocalDate.now(clock))) blockers.add("The internship end date has not been reached");
+        if(effectiveEnd!=null && effectiveEnd.isAfter(InternshipLifecycle.today(clock))) blockers.add("The internship end date has not been reached");
         if(submitted<required) blockers.add((required-submitted)+" mandatory weekly/monthly reports are missing");
         if(approved<submitted) blockers.add((submitted-approved)+" submitted reports need mentor approval or correction");
         String savedStatus = i.isEarlyTerminated() ? "TERMINATED_EARLY" : (String)row.get("completion_status");
-        String status = effectiveStatus(savedStatus, i.getStartDate(), i.getEndDate());
+        String status = effectiveStatus(savedStatus, i.getStartDate(), effectiveEnd);
         List<Event> history=jdbc.query("select e.*,u.email from internship_completion_events e join users u on u.id=e.reviewer_id where internship_id=? order by e.revision",
                 (rs,n)->new Event(rs.getInt("revision"),rs.getString("previous_status"),rs.getString("final_status"),rs.getLong("reviewer_id"),rs.getString("email"),rs.getTimestamp("performed_at").toInstant(),rs.getString("remarks")),i.getId());
-        return new Completion(i.getId(),i.getOnboarding().getInternshipNumber(),student,(String)row.get("student_name"),(String)row.get("uid"),i.getCompanyName(),i.getStartDate(),i.getEndDate(),weeks,
-                number(row.get("academic_session_id")),(String)row.get("session_name"),status,((Number)row.get("completion_revision")).intValue(),(row.get("completed_at") != null ? instant(row.get("completed_at")) : ("COMPLETED".equals(status) && i.getEndDate() != null ? i.getEndDate().atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant() : null)),
+        return new Completion(i.getId(),i.getOnboarding().getInternshipNumber(),student,(String)row.get("student_name"),(String)row.get("uid"),i.getCompanyName(),i.getStartDate(),effectiveEnd,weeks,
+                number(row.get("academic_session_id")),(String)row.get("session_name"),status,((Number)row.get("completion_revision")).intValue(),instant(row.get("completed_at")),
                 number(row.get("completion_reviewer_id")),(String)row.get("reviewer"),(String)row.get("completion_remarks"),required,submitted,required-submitted,approved,weeks,months,
                 approved==required && required>0?"APPROVED":"PENDING","NOT_APPLICABLE — no separate final-project report workflow is configured",
-                !"COMPLETED".equals(row.get("completion_status")) && required>0 && blockers.isEmpty(),List.copyOf(blockers),history);
+                !"COMPLETED".equals(row.get("completion_status")) && !i.isEarlyTerminated() && required>0 && blockers.isEmpty(),List.copyOf(blockers),history);
     }
     private record ReportPeriod(int number,LocalDate start,LocalDate end,boolean approved) {}
     private static ReportPeriod reportPeriod(ResultSet rs,int index) throws SQLException {
@@ -173,14 +181,15 @@ public class InternshipCompletionService {
                 +"left join mentor_profiles mp on mp.user_id=mu.id left join users reviewer on reviewer.id=i.completion_reviewer_id "
                 +"where u.role='STUDENT' and u.academic_session_id=:session and (i.id is null or i.deleted_at is null)";
         Map<String,Object> counts=named.queryForMap("select count(distinct u.id) as students,count(i.id) as total,"
-                +"coalesce(sum(case when i.completion_status='COMPLETED' or (i.id is not null and i.end_date is not null and i.end_date < :completionToday) then 1 else 0 end),0) as completed,"
-                +"coalesce(sum(case when i.id is not null and i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday then 1 else 0 end),0) as pending,"
-                +"coalesce(sum(case when i.id is not null and (i.completion_status is null or i.completion_status<>'COMPLETED') and (i.end_date is null or i.end_date >= :completionToday) and (i.start_date is null or i.start_date <= :completionToday) then 1 else 0 end),0) as active"+base,params);
+                +"coalesce(sum(case when i.completion_status='COMPLETED' then 1 else 0 end),0) as completed,"
+                +"coalesce(sum(case when i.id is not null and (i.completion_status is null or (i.completion_status<>'COMPLETED' and i.completion_status<>'TERMINATED_EARLY')) and (i.lifecycle_status is null or i.lifecycle_status<>'TERMINATED_EARLY') and i.end_date is not null and i.end_date < :completionToday then 1 else 0 end),0) as pending,"
+                +"coalesce(sum(case when i.id is not null and (i.completion_status is null or (i.completion_status<>'COMPLETED' and i.completion_status<>'TERMINATED_EARLY')) and (i.lifecycle_status is null or i.lifecycle_status<>'TERMINATED_EARLY') and (i.end_date is null or i.end_date >= :completionToday) and (i.start_date is null or i.start_date <= :completionToday) then 1 else 0 end),0) as active"+base,params);
         long total=((Number)counts.get("total")).longValue(),completed=((Number)counts.get("completed")).longValue(),pending=((Number)counts.get("pending")).longValue(),active=((Number)counts.get("active")).longValue();
         Stats stats=new Stats(((Number)counts.get("students")).longValue(),total,completed,active,pending,total==0?0:Math.round(10000.0*completed/total)/100.0);
         String where=base;
         if(status!=null && !status.isBlank()) {
-            if(!Set.of("COMPLETED","IN_PROGRESS","NOT_STARTED","COMPLETION_PENDING").contains(status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid completion status");
+        if(status!=null && !status.isBlank()) {
+            if(!Set.of("COMPLETED","IN_PROGRESS","NOT_STARTED","COMPLETION_PENDING","TERMINATED_EARLY").contains(status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid completion status");
             if("COMPLETION_PENDING".equals(status)) {
                 where+=" and (i.id is not null and i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday)";
             } else if("NOT_STARTED".equals(status)) {
@@ -195,6 +204,7 @@ public class InternshipCompletionService {
             if(search.length()>254) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Search must be 254 characters or fewer");
             params.addValue("search","%"+search.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%");
             where+=" and (lower(coalesce(p.student_name,sa.student_name,u.email)) like :search escape '!' or lower(coalesce(p.uid,sa.uid,'')) like :search escape '!' or lower(coalesce(i.company_name,'')) like :search escape '!')";
+        }
         }
         String order=switch(sort==null?"completionDate":sort) {
             case "name" -> "student_name asc,u.id";

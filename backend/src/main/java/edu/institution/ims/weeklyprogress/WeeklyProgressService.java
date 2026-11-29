@@ -100,12 +100,11 @@ public class WeeklyProgressService {
         int unchangedActive = 0;
         for (Bounds period : existing) {
             LocalDate start = internship.getStartDate().plusWeeks(period.number() - 1L);
-            LocalDate end = start.plusDays(6).isAfter(internship.getEndDate()) ? internship.getEndDate()
-                    : start.plusDays(6);
+            LocalDate end = start.plusDays(6).isAfter(effectiveEnd) ? effectiveEnd : start.plusDays(6);
             boolean unchanged = period.number() <= count && period.start().equals(start) && period.end().equals(end);
             if (unchanged && period.active())
                 unchangedActive++;
-            if (!unchanged && period.submitted())
+            if (!unchanged && period.submitted() && !internship.isEarlyTerminated())
                 throw error(HttpStatus.CONFLICT, "SUBMITTED_WEEK_DATE_CONFLICT",
                         "These dates would change submitted week " + period.number()
                                 + ". Keep submitted reporting periods unchanged; later empty weeks can be adjusted.");
@@ -116,8 +115,7 @@ public class WeeklyProgressService {
         jdbc.update("update weekly_internship_periods set active=false where internship_id=?", internship.getId());
         for (int number = 1; number <= count; number++) {
             LocalDate start = internship.getStartDate().plusWeeks(number - 1L);
-            LocalDate end = start.plusDays(6).isAfter(internship.getEndDate()) ? internship.getEndDate()
-                    : start.plusDays(6);
+            LocalDate end = start.plusDays(6).isAfter(effectiveEnd) ? effectiveEnd : start.plusDays(6);
             final int weekNumber = number;
             Optional<Bounds> retained = existing.stream()
                     .filter(p -> p.number() == weekNumber && p.start().equals(start) && p.end().equals(end))
@@ -145,9 +143,11 @@ public class WeeklyProgressService {
                         "Complete internship registration to generate weekly records"));
         eligible(internship);
         synchronize(internship);
-        return new Overview(internship.getId(), internship.getCompanyName(), internship.getStartDate(),
-                internship.getEndDate(),
-                InternshipDuration.weeks(internship.getStartDate(), internship.getEndDate()),
+        LocalDate effectiveEnd = internship.isEarlyTerminated() && internship.getTerminatedAt() != null
+                ? internship.getTerminatedAt().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
+                : internship.getEndDate();
+        return new Overview(internship.getId(), internship.getCompanyName(), internship.getStartDate(), effectiveEnd,
+                InternshipDuration.weeks(internship.getStartDate(), effectiveEnd),
                 "Both dates included; weeks = ceiling(internship days / 7). The final week ends on the internship end date.",
                 weeks("i.id=?", internship.getId()));
     }
@@ -169,13 +169,13 @@ public class WeeklyProgressService {
         String sessionFilter = sessionId != null ? " and su.academic_session_id=" + sessionId : "";
         List<Long> ids = admin ? jdbc.queryForList(
                 "select i.id from internship_details i join internship_onboarding o on o.id=i.onboarding_id "
-                        + "where exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
+                        + "where i.deleted_at is null and o.workflow_status='INTERNSHIP_DETAILS_COMPLETE' and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
                         + sessionFilter + ") order by i.id",
                 Long.class)
                 : jdbc.queryForList(
                         "select i.id from internship_details i join internship_onboarding o on o.id=i.onboarding_id "
                                 + "join mentor_student_assignments a on a.student_user_id=o.student_user_id and a.active=true "
-                                + "where a.mentor_user_id=? and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
+                                + "where i.deleted_at is null and a.mentor_user_id=? and o.workflow_status='INTERNSHIP_DETAILS_COMPLETE' and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
                                 + sessionFilter + ") order by i.id",
                         Long.class, principal.id());
         // Backfill old registrations using the same idempotent path as a new
@@ -183,30 +183,34 @@ public class WeeklyProgressService {
         for (Long id : ids) {
             lockInternship(id);
             internships.findById(id).ifPresent(internship -> {
+                LocalDate effectiveEnd = internship.isEarlyTerminated() && internship.getTerminatedAt() != null
+                        ? internship.getTerminatedAt().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
+                        : internship.getEndDate();
                 try {
-                    InternshipDuration.generatedWeeks(internship.getStartDate(), internship.getEndDate());
-                } catch (InternshipDetailsException unsupported) {
+                    InternshipDuration.generatedWeeks(internship.getStartDate(), effectiveEnd);
+                    synchronize(internship);
+                } catch (RuntimeException unsupported) {
                     Long studentId = internship.getOnboarding().getStudent().getId();
                     String name = jdbc.queryForObject(
                             "select coalesce(p.student_name,a.student_name,u.email) from users u left join student_profiles p on p.user_id=u.id left join student_accounts a on a.user_id=u.id where u.id=?",
                             String.class, studentId);
                     warnings.add(new Warning(id, studentId, name, "Weekly records need an internship date review: "
                             + unsupported.getMessage() + ". Existing internship records are preserved."));
-                    return;
                 }
-                synchronize(internship);
             });
         }
         List<Week> weekList = new ArrayList<>(admin
-                ? weeks("exists(select 1 from users su where su.id=o.student_user_id and su.active=true" + sessionFilter
-                        + ")")
-                : weeks("exists(select 1 from users su where su.id=o.student_user_id and su.active=true" + sessionFilter
+                ? weeks("i.deleted_at is null and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
+                        + sessionFilter + ")")
+                : weeks("i.deleted_at is null and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
+                        + sessionFilter
                         + ") and exists(select 1 from mentor_student_assignments a where a.student_user_id=o.student_user_id and a.mentor_user_id=? and a.active=true)",
                         principal.id()));
-        Set<Long> returnedInternshipIds = weekList.stream().map(Week::internshipId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Set<Long> returnedInternshipIds = weekList.stream().map(Week::internshipId).filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
         for (Long id : ids) {
             if (!returnedInternshipIds.contains(id)) {
-                internships.findById(id).ifPresent(internship -> {
+                internships.findById(id).filter(internship -> !internship.isDeleted()).ifPresent(internship -> {
                     var student = internship.getOnboarding().getStudent();
                     var profile = student.getStudentProfile();
                     var account = student.getStudentAccount();
@@ -214,9 +218,12 @@ public class WeeklyProgressService {
                             : (account != null ? account.getStudentName() : student.getEmail());
                     String uid = profile != null && profile.getUid() != null ? profile.getUid()
                             : (account != null ? account.getUid() : null);
+                    LocalDate effectiveEnd = internship.isEarlyTerminated() && internship.getTerminatedAt() != null
+                            ? internship.getTerminatedAt().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
+                            : internship.getEndDate();
                     weekList.add(new Week(0L, internship.getId(), (int) internship.getOnboarding().getInternshipNumber(),
                             student.getId(), studentName, uid, internship.getCompanyName(), 0,
-                            internship.getStartDate(), internship.getEndDate(), true, "UNSUBMITTED",
+                            internship.getStartDate(), effectiveEnd, true, "UNSUBMITTED",
                             null, null, 0, null, null, null, null, null, null, null, 0, 0, 0, List.of()));
                 });
             }

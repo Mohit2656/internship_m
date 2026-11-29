@@ -41,18 +41,25 @@ export function calculateProfileCompletion(params: {
 }): ProfileCompletionResult {
   const { profile, professionalProfile, skillsCount = 0, onboarding, details } = params;
 
-  // 1. Personal Profile Fields (11 required student-editable fields)
+  // 1. Personal Profile Fields (aligned with backend StudentProfileService.isComplete)
   const personalChecks: { label: string; done: boolean }[] = [
+    { label: "Student Name", done: hasValue(profile?.studentName) },
+    { label: "Branch", done: hasValue(profile?.branch) },
     { label: "Personal Email", done: hasValue(profile?.personalEmail) },
     { label: "Phone Number", done: hasValue(profile?.phoneNumber) },
     { label: "Blood Group", done: hasValue(profile?.bloodGroup) },
     { label: "UID / Roll Number", done: hasValue(profile?.uid) || hasValue(profile?.rollNumber) },
+    { label: "Institute Email", done: hasValue(profile?.instituteEmail) },
     { label: "Academic Year", done: hasValue(profile?.academicYear) },
     { label: "Semester", done: hasValue(profile?.semester) },
     { label: "Permanent Address", done: hasValue(profile?.permanentAddress) },
     { label: "Parent / Guardian Name", done: hasValue(profile?.guardianName) },
     { label: "Parent / Guardian Contact", done: hasValue(profile?.guardianContact) },
     { label: "Emergency Contact", done: hasValue(profile?.emergencyContact) },
+    { label: "Internship Coordinator Name", done: hasValue(profile?.internshipCoordinatorName) },
+    { label: "Internship Coordinator Contact", done: hasValue(profile?.internshipCoordinatorContact) },
+    { label: "CDC Coordinator Name", done: hasValue(profile?.cdcCoordinatorName) },
+    { label: "CDC Coordinator Contact", done: hasValue(profile?.cdcCoordinatorContact) },
     { label: "Aadhaar Identity", done: hasValue(profile?.maskedAadhaar) },
   ];
   const personalDone = personalChecks.filter((c) => c.done).length;
@@ -73,8 +80,15 @@ export function calculateProfileCompletion(params: {
   const professionalRatio = professionalTotal > 0 ? professionalDone / professionalTotal : 0;
   const professionalMissing = professionalChecks.filter((c) => !c.done).map((c) => c.label);
 
-  // 3. Internship Details (Applicable only if student has registered an internship / started onboarding)
-  const nonApplicableStatuses = ["PRE_COMMENCEMENT", "NOT_STARTED"];
+  // 3. Internship Details (Applicable once diary is issued / details exist; pre-diary states cannot enter details yet)
+  const nonApplicableStatuses = [
+    "PRE_COMMENCEMENT",
+    "NOT_STARTED",
+    "NOT_SECURED",
+    "INTERNSHIP_SECURED",
+    "DOCUMENTS_PENDING",
+    "DOCUMENTS_COMPLETE",
+  ];
   const isInternshipApplicable = Boolean(
     details ||
       (onboarding?.workflowStatus && !nonApplicableStatuses.includes(onboarding.workflowStatus))
@@ -82,18 +96,43 @@ export function calculateProfileCompletion(params: {
 
   let internshipRatio = 0;
   let internshipDone = 0;
-  let internshipTotal = 7;
+  let internshipTotal = 13;
   let internshipMissing: string[] = [];
 
   if (isInternshipApplicable) {
+    const validDates = Boolean(
+      details?.startDate &&
+        details?.endDate &&
+        details.endDate > details.startDate
+    );
     const internshipChecks: { label: string; done: boolean }[] = [
       { label: "Company Name", done: hasValue(details?.companyName) },
+      {
+        label: "Company Type",
+        done:
+          hasValue(details?.companyType) &&
+          (details?.companyType !== "OTHER" || hasValue(details?.otherCompanyType)),
+      },
       { label: "Company Address", done: hasValue(details?.companyAddress) },
+      { label: "Company Phone", done: hasValue(details?.companyPhone) },
       { label: "Supervisor Name", done: hasValue(details?.industrySupervisorName) },
+      { label: "Supervisor Designation", done: hasValue(details?.industrySupervisorDesignation) },
       { label: "Supervisor Contact", done: hasValue(details?.industrySupervisorContact) },
-      { label: "Internship Mode", done: hasValue(details?.internshipMode) },
+      {
+        label: "Duration (Months)",
+        done: typeof details?.durationMonths === "number" && details.durationMonths > 0,
+      },
       { label: "Start Date", done: hasValue(details?.startDate) },
-      { label: "End Date", done: hasValue(details?.endDate) },
+      { label: "End Date", done: validDates },
+      { label: "Internship Mode", done: hasValue(details?.internshipMode) },
+      {
+        label: "Monthly Stipend",
+        done: details?.stipendPerMonth !== null && details?.stipendPerMonth !== undefined,
+      },
+      {
+        label: "Full-Time Employment Opportunity",
+        done: typeof details?.fullTimeEmploymentOffered === "boolean",
+      },
     ];
     internshipDone = internshipChecks.filter((c) => c.done).length;
     internshipTotal = internshipChecks.length;

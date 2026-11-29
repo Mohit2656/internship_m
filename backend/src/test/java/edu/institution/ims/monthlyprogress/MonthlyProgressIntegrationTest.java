@@ -51,6 +51,7 @@ class MonthlyProgressIntegrationTest {
     @Autowired MonthlyProgressReviewEventRepository reviewEvents;
     @Autowired org.springframework.jdbc.core.JdbcTemplate reviewJdbc;
     @Autowired edu.institution.ims.internship.storage.FileStorageService reviewStorage;
+    @Autowired edu.institution.ims.academicsession.AcademicSessionService academicSessions;
 
     User admin;
     User mentorA;
@@ -291,7 +292,12 @@ class MonthlyProgressIntegrationTest {
         User mentor = user(email, password, Role.MENTOR); mentorProfiles.save(new MentorProfile(mentor, name, employeeId, "Computer Engineering", "Professor", "+91 9876543210")); return mentor;
     }
     private User student(String email, String password, String name, String uid) {
-        User student = user(email, password, Role.STUDENT); studentAccounts.save(new StudentAccount(student, name, uid, 6)); return student;
+        User student = new User(email, encoder.encode(password), Role.STUDENT, true);
+        Long activeSession = academicSessions.activeId();
+        if (activeSession != null) student.assignAcademicSession(activeSession);
+        student = users.save(student);
+        studentAccounts.save(new StudentAccount(student, name, uid, 6));
+        return student;
     }
     private void internship(User student, String company) {
         InternshipOnboarding onboarding = onboardings.saveAndFlush(new InternshipOnboarding(student)); onboarding.markDocumentsComplete(); onboarding.confirmDiary();

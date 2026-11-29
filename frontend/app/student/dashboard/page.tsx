@@ -4,24 +4,26 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import { WorkflowBadge } from "@/components/WorkflowBadge";
 import { TodayAttendanceCard } from "@/components/TodayAttendanceCard";
 import { InternshipLocationManager } from "@/components/InternshipLocationManager";
-import { DailyAttendanceHistory } from "@/components/DailyAttendanceHistory";
+import { StudentCompletionStatus } from "@/components/InternshipCompletionPanel";
+import { CompactProfileCompletion } from "@/components/ProfileCompletionTracker";
 import { api } from "@/lib/api";
 import type { InternshipDetails } from "@/lib/internship-details";
 import type { InternshipOnboarding } from "@/lib/internship-onboarding";
 import type { ProfilePrefill, StudentProfile } from "@/lib/student-profile";
 import type { ProfessionalProfile, SkillProfile } from "@/lib/professional-profile";
-import { calculateProfileCompletion, type ProfileCompletionResult } from "@/lib/profile-completion";
+import { calculateProfileCompletion } from "@/lib/profile-completion";
 import { syncStudentLockedRoutes } from "@/components/StudentCompletionGate";
 import { formatDateTime } from "@/lib/monthly-progress";
-
-import { getSelectedInternship, setSelectedInternship, deriveInternshipStatus } from "@/lib/internship-selection";
+import { syncNotificationCount } from "@/lib/notifications";
+import { getInstitutionalToday, getSelectedInternship, setSelectedInternship, deriveInternshipStatus } from "@/lib/internship-selection";
+import { internshipDisplayLabel } from "@/lib/internship-label";
 
 type StudentMentorInfo = {
   mentorName: string | null;
   mentorEmail: string | null;
+  mentorPhone?: string | null;
   internship1MentorName: string | null;
   internship2MentorName: string | null;
 };
@@ -49,75 +51,17 @@ type NotificationItem = {
   readAt: string | null;
 };
 
-function CompactProfileCompletion({
-  completion,
-}: {
-  completion: ProfileCompletionResult;
-}) {
-  const { percentage, remainingPercentage, isComplete, nextAction, incompleteSections } = completion;
-  if (isComplete) return null;
-
-  const missingFields = incompleteSections.flatMap((section) => section.missingFields);
-  const missingSummary = missingFields.slice(0, 2).join(", ");
-
+export default function StudentDashboard() {
   return (
-    <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-white p-4 shadow-sm sm:p-5 dark:border-[#345782] dark:from-[#162742] dark:via-[#14233b] dark:to-[#142136]">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
-              %
-            </span>
-            <h2 className="text-base font-bold text-slate-900">
-              Profile Completion — {percentage}%
-            </h2>
-            <span className="whitespace-nowrap shrink-0 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-              {remainingPercentage}% remaining
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-slate-600">
-            {missingSummary
-              ? `Action required: Complete ${missingSummary}${
-                  missingFields.length > 2 ? " and other required details" : ""
-                } to finish your profile.`
-              : "Complete your profile to increase your visibility for opportunities."}
-          </p>
-
-          <div className="mt-3 h-2 w-full max-w-md overflow-hidden rounded-full bg-blue-200/60">
-            <div
-              className="h-full rounded-full bg-blue-600 transition-all duration-500"
-              style={{ width: `${percentage}%` }}
-              role="progressbar"
-              aria-valuenow={percentage}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            />
-          </div>
-        </div>
-
-        {nextAction && (
-          <Link
-            href={nextAction.href}
-            className="ui-button w-full sm:w-auto text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <span>Complete Profile</span>
-            <svg
-              className="h-3.5 w-3.5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              strokeWidth="2"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
-          </Link>
-        )}
-      </div>
-    </section>
+    <ProtectedRoute role="STUDENT">
+      <AppFrame>
+        <StudentDashboardContent />
+      </AppFrame>
+    </ProtectedRoute>
   );
 }
 
-export default function StudentDashboard() {
+function StudentDashboardContent() {
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [prefill, setPrefill] = useState<ProfilePrefill | null>(null);
   const [professionalProfile, setProfessionalProfile] = useState<ProfessionalProfile | null>(null);
@@ -166,6 +110,13 @@ export default function StudentDashboard() {
         setDetails(internshipDetails);
         const slot2 = Array.isArray(allDetails) ? allDetails.find((x) => x.internshipNumber === 2) ?? null : null;
         setSecondDetails(slot2);
+        const requestedInternshipId =
+          typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("internshipId") : null;
+        if (requestedInternshipId && slot2 && String(slot2.id) === requestedInternshipId) {
+          setActiveTab(2);
+        } else if (requestedInternshipId && internshipDetails && String(internshipDetails.id) === requestedInternshipId) {
+          setActiveTab(1);
+        }
         setSecondRequests(Array.isArray(requests) ? requests : []);
         setRecentNotifications(Array.isArray(notifs) ? notifs.slice(0, 3) : []);
         setMentorInfo(mentor);
@@ -203,17 +154,25 @@ export default function StudentDashboard() {
   }
 
   const latestSecondRequest = secondRequests[0] ?? null;
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const selectedDetails = activeTab === 2 ? secondDetails : details;
-  const isInternshipStarted = Boolean(selectedDetails?.startDate && selectedDetails.startDate <= todayStr);
+  const hasApprovedSecond = latestSecondRequest?.status === "APPROVED" || Boolean(secondDetails);
+  const todayStr = getInstitutionalToday();
+  const activeOnboarding = activeTab === 2 && hasApprovedSecond ? (secondOnboarding ?? onboarding) : onboarding;
+  const selectedDetails = activeTab === 2 && secondDetails ? secondDetails : details;
+  const isSelectedCompleted = Boolean(
+    selectedDetails &&
+      (selectedDetails.lifecycleStatus === "COMPLETED" ||
+        selectedDetails.lifecycleStatus === "TERMINATED_EARLY" ||
+        Boolean(selectedDetails.terminatedAt) ||
+        (selectedDetails.endDate && selectedDetails.endDate < todayStr))
+  );
+  const isInternshipStarted = Boolean(selectedDetails?.startDate && selectedDetails.startDate <= todayStr && !isSelectedCompleted);
   const studentDisplayName = (profile?.studentName || prefill?.studentName || "").trim();
   const studentFirstName = studentDisplayName ? studentDisplayName.split(/\s+/)[0] : "Student";
 
   // Actionable items
   const pendingActions: Array<{ id: string; title: string; description: string; href: string; label: string }> = [];
   if (!loading) {
-    if (!profile) {
+    if (!profile || profile.profileStatus === "INCOMPLETE") {
       pendingActions.push({
         id: "profile",
         title: "Complete Institutional Profile",
@@ -249,8 +208,8 @@ export default function StudentDashboard() {
         });
       }
     }
-    if (latestSecondRequest?.status === "APPROVED" && !secondDetails) {
-      if (secondOnboarding?.workflowStatus === "DIARY_ISSUED") {
+    if (latestSecondRequest?.status === "APPROVED" && (!secondDetails || secondOnboarding?.workflowStatus !== "INTERNSHIP_DETAILS_COMPLETE")) {
+      if (secondOnboarding?.workflowStatus === "DIARY_ISSUED" || secondDetails) {
         pendingActions.push({
           id: "second-approved",
           title: "Complete Internship 2 Details",
@@ -300,6 +259,18 @@ export default function StudentDashboard() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <Link
                     href={item.actionUrl?.startsWith("/student/") ? item.actionUrl : "/student/notifications"}
+                    onClick={() => {
+                      if (!item.readAt) {
+                        void api.patch(`/student/notifications/${item.id}/read`)
+                          .then(() => {
+                            setRecentNotifications((cur) =>
+                              cur.map((n) => (n.id === item.id ? { ...n, readAt: new Date().toISOString() } : n))
+                            );
+                            syncNotificationCount();
+                          })
+                          .catch(() => {});
+                      }
+                    }}
                     className="min-w-0 flex-1 text-sm font-semibold text-blue-700 hover:underline"
                   >
                     {item.title}
@@ -328,8 +299,8 @@ export default function StudentDashboard() {
     profile,
     professionalProfile,
     skillsCount: skillsProfile?.skills?.length ?? 0,
-    onboarding,
-    details,
+    onboarding: activeOnboarding,
+    details: selectedDetails,
   });
 
   const completionIncompleteKey = completion.incompleteSections.map((s) => s.id).join(",");
@@ -341,9 +312,7 @@ export default function StudentDashboard() {
   }, [loading, completion.percentage, completion.isComplete, completionIncompleteKey]);
 
   return (
-    <ProtectedRoute role="STUDENT">
-      <AppFrame>
-        <main className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-8">
+    <main className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-8">
           {/* Header */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -351,17 +320,19 @@ export default function StudentDashboard() {
               {!loading && (
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${
-                    isInternshipStarted
+                    isSelectedCompleted
+                      ? "bg-slate-100 text-slate-800 border border-slate-200"
+                      : isInternshipStarted
                       ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                       : "bg-blue-50 text-blue-800 border border-blue-200"
                   }`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      isInternshipStarted ? "bg-emerald-500" : "bg-blue-600"
+                      isSelectedCompleted ? "bg-slate-500" : isInternshipStarted ? "bg-emerald-500" : "bg-blue-600"
                     }`}
                   />
-                  {isInternshipStarted ? "Internship Active" : "Pre-Commencement"}
+                  {isSelectedCompleted ? "Internship Completed" : isInternshipStarted ? "Internship Active" : "Pre-Commencement"}
                 </span>
               )}
             </div>
@@ -370,12 +341,39 @@ export default function StudentDashboard() {
                 Welcome back, {studentFirstName}!
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                {isInternshipStarted
+                {isSelectedCompleted
+                  ? `Internship at ${selectedDetails?.companyName} concluded.`
+                  : isInternshipStarted
                   ? `Active internship at ${selectedDetails?.companyName}. Track attendance and reports.`
                   : "Institutional internship registration and preparation portal."}
               </p>
             </div>
           </div>
+
+          {!loading && hasApprovedSecond && (
+            <div className="mt-5 inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-100/90 p-1" role="tablist" aria-label="Dashboard internship switcher">
+              {[1, 2].map((slot) => {
+                const slotDetails = slot === 1 ? details : secondDetails;
+                const active = activeTab === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveTab(slot as 1 | 2)}
+                    className={`segmented-tab rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
+                      active
+                        ? "bg-blue-50 text-blue-700 border border-blue-200/90"
+                        : "bg-transparent text-slate-600 hover:text-slate-900 border border-transparent"
+                    }`}
+                  >
+                    {internshipDisplayLabel(slot, hasApprovedSecond)}{slotDetails ? ` (${slotDetails.companyName})` : ""}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {error && (
             <p role="alert" className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">
@@ -396,6 +394,7 @@ export default function StudentDashboard() {
               mentorInfo?.internship2MentorName?.trim() ||
               "";
             const assignedMentorEmail = mentorInfo?.mentorEmail?.trim() || "";
+            const assignedMentorPhone = mentorInfo?.mentorPhone?.trim() || "";
             const hasDistinctSlotMentors =
               Boolean(mentorInfo?.internship1MentorName && mentorInfo?.internship2MentorName) &&
               mentorInfo?.internship1MentorName !== mentorInfo?.internship2MentorName;
@@ -430,6 +429,11 @@ export default function StudentDashboard() {
                         >
                           {assignedMentorEmail}
                         </a>
+                      </p>
+                    )}
+                    {assignedMentorPhone && (
+                      <p className="text-sm text-slate-600">
+                        Contact: <span className="font-medium text-slate-800">{assignedMentorPhone}</span>
                       </p>
                     )}
                     {hasDistinctSlotMentors && (
@@ -499,10 +503,16 @@ export default function StudentDashboard() {
 
             const activeInternshipId =
               activeTab === 2 && secondDetails ? secondDetails.id : details ? details.id : undefined;
-            const attendanceDetails = activeTab === 2 ? secondDetails : details;
+            const attendanceDetails = activeTab === 2 && secondDetails ? secondDetails : details;
             const attendanceUnavailable = !attendanceDetails;
-            const isCompleted = Boolean(attendanceDetails?.endDate && attendanceDetails.endDate < todayStr);
-            const futureStart = Boolean(attendanceDetails?.startDate && attendanceDetails.startDate > todayStr);
+            const isCompleted = Boolean(
+              attendanceDetails &&
+                (attendanceDetails.lifecycleStatus === "COMPLETED" ||
+                  attendanceDetails.lifecycleStatus === "TERMINATED_EARLY" ||
+                  Boolean(attendanceDetails.terminatedAt) ||
+                  (attendanceDetails.endDate && attendanceDetails.endDate < todayStr))
+            );
+            const futureStart = Boolean(attendanceDetails?.startDate && attendanceDetails.startDate > todayStr && !isCompleted);
             const isOngoing = Boolean(attendanceDetails?.startDate && attendanceDetails.startDate <= todayStr && !isCompleted);
 
             if (isCompleted) {
@@ -513,17 +523,23 @@ export default function StudentDashboard() {
                     <div className="flex items-center gap-3">
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white font-bold text-sm">✓</span>
                       <div>
-                        <h2 className="text-lg font-bold text-emerald-950">Internship Completed</h2>
+                        <h2 className="text-lg font-bold text-emerald-950">
+                          {attendanceDetails?.lifecycleStatus === "TERMINATED_EARLY" ? "Internship Terminated Early" : "Internship Completed"}
+                        </h2>
                         <p className="mt-1 text-sm text-emerald-800">
-                          Your internship at {attendanceDetails?.companyName} ended on {attendanceDetails?.endDate}.
+                          {attendanceDetails?.lifecycleStatus === "TERMINATED_EARLY"
+                            ? `Your internship at ${attendanceDetails?.companyName} ended early on ${attendanceDetails?.terminatedAt?.slice(0, 10) ?? attendanceDetails?.endDate}.`
+                            : `Your internship at ${attendanceDetails?.companyName} ended on ${attendanceDetails?.endDate}.`}
                         </p>
                       </div>
                     </div>
                   </section>
+                  <StudentCompletionStatus />
                   <div className="flex justify-end">
                     <Link
                       href="/student/attendance"
-                      className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1"
+                      data-button-variant="outline"
+                      className="ui-button w-full sm:w-auto gap-1.5 text-sm"
                     >
                       <span>View complete attendance history</span>
                       <span aria-hidden="true">→</span>
@@ -547,6 +563,7 @@ export default function StudentDashboard() {
               /* PRE-COMMENCEMENT: REGISTRATION & ONBOARDING PROMINENT */
               return (
                 <div className="mt-6 space-y-6">
+                  <StudentCompletionStatus />
                   {renderRecentNotifications()}
                   {!loading && availableInternships.length > 0 && (
                     <div className="mt-6">
@@ -564,8 +581,13 @@ export default function StudentDashboard() {
                   )}
                   {!attendanceUnavailable && (
                     <div className="flex justify-end">
-                      <Link href="/student/attendance" className="text-xs font-semibold text-blue-700 hover:underline">
-                        View attendance history →
+                      <Link
+                        href="/student/attendance"
+                        data-button-variant="outline"
+                        className="ui-button w-full sm:w-auto gap-1.5 text-sm"
+                      >
+                        <span>View attendance history</span>
+                        <span aria-hidden="true">→</span>
                       </Link>
                     </div>
                   )}
@@ -577,17 +599,25 @@ export default function StudentDashboard() {
               /* POST-COMMENCEMENT: ATTENDANCE PROMINENT AT TOP */
               <div className="mt-6 space-y-6">
                 <div className="space-y-2">
-                  <TodayAttendanceCard />
+                  <TodayAttendanceCard
+                    internshipId={activeInternshipId}
+                    onInternshipChange={(nextId) => {
+                      if (secondDetails && nextId === secondDetails.id) setActiveTab(2);
+                      else setActiveTab(1);
+                    }}
+                  />
                   <div className="flex justify-end">
                     <Link
                       href="/student/attendance"
-                      className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1"
+                      data-button-variant="outline"
+                      className="ui-button w-full sm:w-auto gap-1.5 text-sm"
                     >
                       <span>View complete attendance history</span>
                       <span aria-hidden="true">→</span>
                     </Link>
                   </div>
                 </div>
+                <StudentCompletionStatus />
                 {renderRecentNotifications()}
                 {!loading && availableInternships.length > 0 && (
                   <div className="mt-6">
@@ -602,7 +632,5 @@ export default function StudentDashboard() {
             );
           })()}
         </main>
-      </AppFrame>
-    </ProtectedRoute>
   );
 }

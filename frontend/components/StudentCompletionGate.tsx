@@ -25,10 +25,10 @@ export function syncStudentLockedRoutes(completion: ProfileCompletionResult | nu
   );
   const locked: string[] = [];
   if (!isCoreComplete) {
-    locked.push("/student/internship");
+    locked.push("/student/internship", "/student/opportunities", "/student/skill-gaps");
   }
   if (!completion.isComplete) {
-    locked.push("/student/attendance", "/student/progress-reports", "/student/opportunities");
+    locked.push("/student/attendance", "/student/progress-reports");
   }
   let changed = false;
   try {
@@ -81,22 +81,7 @@ export function useStudentCompletionStatus(): StudentCompletionState {
         details,
       });
       setCompletion(computed);
-      const personalSec = computed.sections.find((s) => s.id === "personal");
-      const professionalSec = computed.sections.find((s) => s.id === "professional");
-      const coreOk = Boolean(
-        personalSec &&
-          professionalSec &&
-          personalSec.completedCount === personalSec.totalCount &&
-          professionalSec.completedCount === professionalSec.totalCount
-      );
-      const locked: string[] = [];
-      if (!coreOk) locked.push("/student/internship");
-      if (!computed.isComplete) {
-        locked.push("/student/attendance", "/student/progress-reports", "/student/opportunities");
-      }
-      try {
-        sessionStorage.setItem(STUDENT_LOCKED_ROUTES_KEY, JSON.stringify(locked));
-      } catch {}
+      syncStudentLockedRoutes(computed);
     } finally {
       setLoading(false);
     }

@@ -1,14 +1,10 @@
 export type OpportunityStatus = "DRAFT" | "PUBLISHED" | "CLOSED";
 export type OpportunityMode = "ONSITE" | "HYBRID" | "REMOTE";
-export type Branch = "COMPUTER_ENGINEERING" | "INFORMATION_TECHNOLOGY" | "ELECTRONICS" | "ELECTRICAL" | "MECHANICAL" | "CIVIL";
+export type Branch = "COMPUTER_ENGINEERING_A" | "COMPUTER_ENGINEERING_B";
 
 export const branchLabels: Record<Branch, string> = {
-  COMPUTER_ENGINEERING: "Computer Engineering",
-  INFORMATION_TECHNOLOGY: "Information Technology",
-  ELECTRONICS: "Electronics",
-  ELECTRICAL: "Electrical",
-  MECHANICAL: "Mechanical",
-  CIVIL: "Civil",
+  COMPUTER_ENGINEERING_A: "Computer Engineering - A",
+  COMPUTER_ENGINEERING_B: "Computer Engineering - B",
 };
 
 export type OpportunitySkill = { id: number; displayName: string; normalizedName: string };

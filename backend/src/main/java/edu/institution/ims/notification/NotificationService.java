@@ -78,7 +78,7 @@ public class NotificationService {
     public void opportunityPublished(Opportunity opportunity) {
         // Match the existing student feed's visibility: published, nonexpired opportunities.
         if (opportunity.getStatus() != OpportunityStatus.PUBLISHED || opportunity.getPublishedAt() == null
-                || (opportunity.getApplicationDeadline() != null && opportunity.getApplicationDeadline().isBefore(LocalDate.now()))) return;
+                || (opportunity.getApplicationDeadline() != null && opportunity.getApplicationDeadline().isBefore(edu.institution.ims.internship.InternshipLifecycle.today(clock)))) return;
         String description = opportunity.getDescription();
         String summary = description == null ? "" : description.strip().replaceAll("\\s+", " ");
         if (summary.length() > 240) summary = summary.substring(0, 237).stripTrailing() + "...";
@@ -115,8 +115,8 @@ public class NotificationService {
             String reason, String mentor, String url, Instant at, Long sessionId) {
         Long session = sessionId;
         if (session == null) {
-            List<Long> sessionIds = jdbc.queryForList("select academic_session_id from users where id=?", Long.class, studentId);
-            session = (sessionIds != null && !sessionIds.isEmpty()) ? sessionIds.get(0) : null;
+            session = jdbc.queryForList("select academic_session_id from users where id=?", Long.class, studentId)
+                    .stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
         }
         if (session == null && sessions != null) {
             session = sessions.activeId();

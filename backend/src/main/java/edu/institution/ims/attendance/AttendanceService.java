@@ -62,7 +62,9 @@ public class AttendanceService {
         policies.requireAttendanceActive(internship, today);
         policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
         AttendanceVerificationMethod method = policies.resolve(internship, today).verificationMethod();
-        if (method == AttendanceVerificationMethod.PHYSICAL || method == AttendanceVerificationMethod.REMOTE) {
+        if (method == AttendanceVerificationMethod.PHYSICAL
+                || method == AttendanceVerificationMethod.REMOTE
+                || method == AttendanceVerificationMethod.UNAVAILABLE) {
             throw error(HttpStatus.CONFLICT, "ATTENDANCE_EVIDENCE_REQUIRED",
                     "Use today's required attendance evidence flow");
         }

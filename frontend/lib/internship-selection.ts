@@ -56,14 +56,29 @@ export function getInstitutionalToday(): string {
 }
 
 export function deriveInternshipStatus(
-  details: { startDate?: string | null; endDate?: string | null } | null,
+  details: {
+    startDate?: string | null;
+    endDate?: string | null;
+    lifecycleStatus?: string | null;
+    completionStatus?: string | null;
+    terminatedAt?: string | null;
+    deletedAt?: string | null;
+  } | null,
   locationStatus?: string | null,
   requestStatus?: string | null,
   todayStr?: string
 ): InternshipStatusBadge {
   if (details) {
+    if (details.deletedAt) {
+      return "Not Requested";
+    }
     const today = todayStr ?? getInstitutionalToday();
-    if (details.endDate && details.endDate < today) {
+    if (
+      details.completionStatus === "COMPLETED" ||
+      details.lifecycleStatus === "TERMINATED_EARLY" ||
+      Boolean(details.terminatedAt) ||
+      (details.endDate && details.endDate < today)
+    ) {
       return "Completed";
     }
     if (locationStatus === "REJECTED") {

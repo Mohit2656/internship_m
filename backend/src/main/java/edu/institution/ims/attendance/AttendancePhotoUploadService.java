@@ -64,6 +64,12 @@ public class AttendancePhotoUploadService {
         LocalDate today = InternshipLifecycle.today(clock);
         policies.requireAttendanceActive(internship, today);
         policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
+        ResolvedAttendancePolicy resolvedPolicy = policies.resolve(internship, today);
+        if (resolvedPolicy != null && (resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.REMOTE
+                || resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.UNAVAILABLE)) {
+            throw error(HttpStatus.CONFLICT, "ATTENDANCE_EVIDENCE_REQUIRED",
+                    "Uploaded photo attendance is only permitted on office/geofence-verified workdays");
+        }
 
         // 1. Extract and validate metadata (throws error if date, time, or GPS coordinates are missing)
         PhotoMetadata metadata = photoExtractor.extractAndValidate(photo);
@@ -123,7 +129,7 @@ public class AttendancePhotoUploadService {
         );
         AttendanceEvidence capturedEvidence = new AttendanceEvidence(record, evidenceInput, workplace, decision, aiDecision, serverTime);
 
-        locationVerification.save(capturedEvidence, internship, submissionLocation, captureInstant, true, BigDecimal.valueOf(50));
+        locationVerification.save(capturedEvidence, internship, submissionLocation, serverTime, true, BigDecimal.valueOf(50));
 
         // Directly mark PRESENT since metadata verified (no mandatory mentor review required)
         record.finalizeSubmission(true);

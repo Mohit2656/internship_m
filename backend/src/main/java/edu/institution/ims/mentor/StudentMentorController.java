@@ -22,6 +22,7 @@ public class StudentMentorController {
     public record StudentMentorResponse(
             String mentorName,
             String mentorEmail,
+            String mentorPhone,
             String internship1MentorName,
             String internship2MentorName
     ) {}
@@ -49,16 +50,26 @@ public class StudentMentorController {
     public StudentMentorResponse get(@AuthenticationPrincipal UserPrincipal principal) {
         String generalMentor = null;
         String generalEmail = null;
+        String generalPhone = null;
 
         var activeAssignment = assignments.findByStudentIdAndActiveTrue(principal.id()).orElse(null);
         if (activeAssignment != null) {
             User assignedMentor = activeAssignment.getMentor();
             generalMentor = resolveMentorName(assignedMentor);
             generalEmail = assignedMentor.getEmail();
+            generalPhone = mentorProfiles.findByUserId(assignedMentor.getId())
+                    .map(MentorProfile::getPhone)
+                    .filter(p -> p != null && !p.isBlank())
+                    .orElse(null);
         } else {
             StudentProfile sp = studentProfiles.findByUserId(principal.id()).orElse(null);
-            if (sp != null && sp.getFacultyMentorName() != null && !sp.getFacultyMentorName().isBlank()) {
-                generalMentor = sp.getFacultyMentorName().trim();
+            if (sp != null) {
+                if (sp.getFacultyMentorName() != null && !sp.getFacultyMentorName().isBlank()) {
+                    generalMentor = sp.getFacultyMentorName().trim();
+                }
+                if (sp.getFacultyMentorContact() != null && !sp.getFacultyMentorContact().isBlank()) {
+                    generalPhone = sp.getFacultyMentorContact().trim();
+                }
             }
         }
 
@@ -83,7 +94,7 @@ public class StudentMentorController {
             }
         }
 
-        return new StudentMentorResponse(generalMentor, generalEmail, int1Mentor, int2Mentor);
+        return new StudentMentorResponse(generalMentor, generalEmail, generalPhone, int1Mentor, int2Mentor);
     }
 
     private String resolveMentorName(User mentor) {

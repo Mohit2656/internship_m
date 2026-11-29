@@ -29,16 +29,20 @@ export function DocumentPreviewModal({ contentType, downloadUrl, fileName, onClo
     if (previewKind === "unsupported") { setLoading(false); return; }
     let cancelled = false;
     let url: string | null = null;
+    const controller = new AbortController();
     setLoading(true); setError("");
-    api.get<Blob>(viewUrl, { responseType: "blob" }).then(response => {
+    api.get<Blob>(viewUrl, { responseType: "blob", signal: controller.signal }).then(response => {
       if (cancelled) return;
       const responseType = String(response.headers["content-type"] ?? normalizedType).split(";")[0];
       url = URL.createObjectURL(new Blob([response.data], { type: responseType }));
       setObjectUrl(url); setLoading(false);
-    }).catch(() => {
-      if (!cancelled) { setError("The document preview could not be loaded."); setLoading(false); }
+    }).catch((cause) => {
+      if (!cancelled && cause?.code !== "ERR_CANCELED" && cause?.name !== "CanceledError") {
+        setError("The document preview could not be loaded.");
+        setLoading(false);
+      }
     });
-    return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
+    return () => { cancelled = true; controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [normalizedType, previewKind, viewUrl]);
 
   async function download() {
