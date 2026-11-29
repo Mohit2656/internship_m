@@ -188,10 +188,9 @@ public class InternshipCompletionService {
         Stats stats=new Stats(((Number)counts.get("students")).longValue(),total,completed,active,pending,total==0?0:Math.round(10000.0*completed/total)/100.0);
         String where=base;
         if(status!=null && !status.isBlank()) {
-        if(status!=null && !status.isBlank()) {
             if(!Set.of("COMPLETED","IN_PROGRESS","NOT_STARTED","COMPLETION_PENDING","TERMINATED_EARLY").contains(status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid completion status");
             if("COMPLETION_PENDING".equals(status)) {
-                where+=" and (i.id is not null and i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday)";
+                where+=" and (("+STATUS_SQL+")='COMPLETION_PENDING')";
             } else if("NOT_STARTED".equals(status)) {
                 where+=" and (("+STATUS_SQL+")='NOT_STARTED' and (i.id is not null or not exists (select 1 from internship_onboarding io2 join internship_details id2 on id2.onboarding_id = io2.id where io2.student_user_id = u.id and id2.deleted_at is null)))";
             } else {
@@ -204,7 +203,6 @@ public class InternshipCompletionService {
             if(search.length()>254) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Search must be 254 characters or fewer");
             params.addValue("search","%"+search.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%");
             where+=" and (lower(coalesce(p.student_name,sa.student_name,u.email)) like :search escape '!' or lower(coalesce(p.uid,sa.uid,'')) like :search escape '!' or lower(coalesce(i.company_name,'')) like :search escape '!')";
-        }
         }
         String order=switch(sort==null?"completionDate":sort) {
             case "name" -> "student_name asc,u.id";

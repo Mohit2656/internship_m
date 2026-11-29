@@ -101,3 +101,9 @@ test('session settings show active and historical counts and offer historical ca
   const Page = load('app/admin/settings/academic-sessions/page.tsx', { react: h.react, '@/lib/api': {}, '@/components/AcademicSessionDeletionDialog': { SessionDeletionDialog: pass }, '@/components/AppFrame': { AppFrame: pass }, '@/components/ProtectedRoute': { ProtectedRoute: pass } }).default;
   const html = renderToStaticMarkup(Page()); assert.match(html, /Current active academic session/); assert.match(html, /2026-2027/); assert.match(html, /Set Dates/); assert.match(html, /Start New Academic Session/);
 });
+
+test('completion pending label and filter clearly indicate end date passed with IIIC review pending', () => {
+  assert.equal(lib.completionLabel('COMPLETION_PENDING'), 'Completion Pending (Review Pending)');
+  const pageSource = fs.readFileSync(path.join(__dirname, '../app/admin/internship-completions/page.tsx'), 'utf8');
+  assert.match(pageSource, /Completion Pending \(End date passed, IIIC review pending\)/);
+});
