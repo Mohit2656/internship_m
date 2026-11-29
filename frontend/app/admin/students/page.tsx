@@ -220,7 +220,6 @@ function StudentDirectory() {
     if (filters.internshipSource) count++;
     if (filters.profileStatus) count++;
     if (filters.companyType) count++;
-    if (filters.internshipMode) count++;
     if (filters.paid) count++;
     if (filters.fullTimeEmploymentOffered) count++;
     return count;
@@ -230,6 +229,7 @@ function StudentDirectory() {
     filters.search ||
     filters.branch ||
     filters.internshipStatus ||
+    filters.internshipMode ||
     filters.academicYear ||
     moreFiltersCount > 0 ||
     filters.attention
@@ -324,12 +324,34 @@ function StudentDirectory() {
                   <select
                     aria-label="Internship status"
                     value={filters.internshipStatus}
-                    onChange={(event) => setFilters({ ...filters, internshipStatus: event.target.value })}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setFilters((prev) => ({ ...prev, internshipStatus: value }));
+                      setApplied((prev) => ({ ...prev, internshipStatus: value }));
+                    }}
                     className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="">All internship statuses</option>
                     <option value="INTERNSHIP_SECURED">Internship Secured</option>
                     <option value="NOT_SECURED">Not Secured</option>
+                  </select>
+
+                  {/* Internship Mode Filter */}
+                  <select
+                    aria-label="Internship mode"
+                    value={filters.internshipMode}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setFilters((prev) => ({ ...prev, internshipMode: value }));
+                      setApplied((prev) => ({ ...prev, internshipMode: value }));
+                    }}
+                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">All internship modes</option>
+                    <option value="OFFICE_REPORTING">Office Reporting</option>
+                    <option value="HYBRID">Hybrid</option>
+                    <option value="ONLINE">Online</option>
+                    <option value="COLLEGE_REPORTING">College Reporting</option>
                   </select>
 
                   {/* Academic Year Filter */}
@@ -457,21 +479,7 @@ function StudentDirectory() {
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">Internship mode</label>
-                    <select
-                      aria-label="Internship mode"
-                      value={filters.internshipMode}
-                      onChange={(event) => setFilters({ ...filters, internshipMode: event.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      <option value="">All modes</option>
-                      <option value="OFFICE_REPORTING">Office Reporting</option>
-                      <option value="HYBRID">Hybrid</option>
-                      <option value="ONLINE">Online</option>
-                      <option value="COLLEGE_REPORTING">College Reporting</option>
-                    </select>
-                  </div>
+
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">Paid status</label>
