@@ -1,6 +1,6 @@
 package edu.institution.ims.attendance;
 
-import edu.institution.ims.internship.InternshipDetails;
+import edu.institution.ims.internship.*;
 import edu.institution.ims.security.UserPrincipal;
 import edu.institution.ims.user.*;
 import org.springframework.http.HttpStatus;
