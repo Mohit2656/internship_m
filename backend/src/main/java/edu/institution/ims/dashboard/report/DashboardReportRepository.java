@@ -84,7 +84,17 @@ public class DashboardReportRepository {
                 case "completionSearch" -> "(lower(coalesce(p.student_name,sa.student_name,u.email)) like :completionSearch escape '!' or lower(coalesce(p.uid,sa.uid,'')) like :completionSearch escape '!' or lower(i.company_name) like :completionSearch escape '!')";
                 case "academicSessionId" -> "u.academic_session_id = :academicSessionId";
                 case "sessionId" -> "u.academic_session_id = :sessionId";
-                case "completionStatus" -> "i.id is not null and ("+edu.institution.ims.internship.InternshipCompletionService.STATUS_SQL+") = :completionStatus";
+                case "completionStatus" -> {
+                    if ("ALL".equalsIgnoreCase(value)) {
+                        yield null;
+                    } else if ("COMPLETION_PENDING".equalsIgnoreCase(value)) {
+                        yield "i.id is not null and (i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday)";
+                    } else if ("NOT_STARTED".equalsIgnoreCase(value)) {
+                        yield "( (i.id is not null and i.start_date is not null and i.start_date > :completionToday) or (i.id is null and not exists (select 1 from internship_onboarding io2 join internship_details id2 on id2.onboarding_id = io2.id where io2.student_user_id = u.id and id2.deleted_at is null)) )";
+                    } else {
+                        yield "i.id is not null and ("+edu.institution.ims.internship.InternshipCompletionService.STATUS_SQL+") = :completionStatus";
+                    }
+                }
                 case "academicYear" -> "p.academic_year = :academicYear";
                 case "semester" -> "coalesce(p.semester, sa.semester) = :semester";
                 case "profileStatus" -> value.equals("COMPLETE") ? "p.id is not null" : "p.id is null";
@@ -138,11 +148,11 @@ public class DashboardReportRepository {
     public long count(Scope scope) {
         return Objects.requireNonNull(jdbc.queryForObject("select count(*) " + FROM + scope.where(), scope.params(), Long.class));
     }
-    public List<Map<String, Object>> page(Scope scope, List<DashboardReportCatalog.Field> fields, long afterId, int limit) {
+    public List<Map<String, Object>> page(Scope scope, List<DashboardReportCatalog.Field> fields, int offset, int limit) {
         String columns = fields.stream().filter(f -> f.expression() != null).map(f -> f.expression() + " as " + f.id()).collect(Collectors.joining(", "));
         String sql = "select u.id as report_student_id" + (columns.isEmpty() ? "" : ", " + columns) + " " + FROM + scope.where()
-                + " and u.id > :afterId order by u.id limit :pageSize";
-        MapSqlParameterSource params = new MapSqlParameterSource(scope.params().getValues()).addValue("afterId", afterId).addValue("pageSize", limit);
+                + " order by u.id, coalesce(i.id, 0) limit :pageSize offset :offset";
+        MapSqlParameterSource params = new MapSqlParameterSource(scope.params().getValues()).addValue("offset", offset).addValue("pageSize", limit);
         return jdbc.query(sql, params, (rs, rowNumber) -> {
             Map<String, Object> row = new LinkedHashMap<>(); row.put("_id", rs.getLong("report_student_id"));
             for (var field : fields) {
@@ -158,10 +168,19 @@ public class DashboardReportRepository {
         });
     }
 
+    private static void forEachRow(Map<Long, List<Map<String, Object>>> byId, long id, java.util.function.Consumer<Map<String, Object>> consumer) {
+        List<Map<String, Object>> list = byId.get(id);
+        if (list != null) {
+            for (var row : list) {
+                consumer.accept(row);
+            }
+        }
+    }
+
     public void related(Scope scope, List<DashboardReportCatalog.Field> fields, List<Map<String, Object>> rows) {
         if (rows.isEmpty()) return;
         Set<String> selected = fields.stream().map(DashboardReportCatalog.Field::id).collect(Collectors.toSet());
-        Map<Long, Map<String, Object>> byId = rows.stream().collect(Collectors.toMap(r -> ((Number) r.get("_id")).longValue(), Function.identity()));
+        Map<Long, List<Map<String, Object>>> byId = rows.stream().collect(Collectors.groupingBy(r -> ((Number) r.get("_id")).longValue()));
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("ids", new ArrayList<>(byId.keySet()));
         String history = "";
         if (scope.filters().containsKey("historyFrom")) { params.addValue("historyFrom", java.sql.Date.valueOf(date(scope.filters().get("historyFrom")))); history += " and %s >= :historyFrom"; }
@@ -173,32 +192,62 @@ public class DashboardReportRepository {
             Map<Long, Set<String>> uploaded = new HashMap<>();
             batch("select o.student_user_id as sid, d.document_type, d.original_file_name, d.uploaded_at, d.content_type, d.file_size from internship_documents d join internship_onboarding o on o.id=d.onboarding_id where o.student_user_id in (:ids) order by d.document_type", params, rs -> {
                 long id = rs.getLong("sid"); uploaded.computeIfAbsent(id, unused -> new HashSet<>()).add(rs.getString("document_type"));
-                append(byId.get(id), selected, "documents", rs.getString("document_type") + ": Uploaded — " + describe(rs, "original_file_name", "uploaded_at", "content_type", "file_size"));
+                String docDesc = rs.getString("document_type") + ": Uploaded — " + describe(rs, "original_file_name", "uploaded_at", "content_type", "file_size");
+                forEachRow(byId, id, row -> append(row, selected, "documents", docDesc));
             });
-            byId.forEach((id, row) -> {
-                Set<String> types = uploaded.getOrDefault(id, Set.of()); row.put("documentsCount", types.size());
-                for (String type : List.of("OFFER_LETTER", "UNDERTAKING", "DEPARTMENT_NOC", "STUDENT_NOC"))
-                    if (!types.contains(type)) append(row, selected, "documents", type + ": Missing");
+            byId.forEach((id, rowList) -> {
+                Set<String> types = uploaded.getOrDefault(id, Set.of());
+                for (var row : rowList) {
+                    row.put("documentsCount", types.size());
+                    for (String type : List.of("OFFER_LETTER", "UNDERTAKING", "DEPARTMENT_NOC", "STUDENT_NOC"))
+                        if (!types.contains(type)) append(row, selected, "documents", type + ": Missing");
+                }
             });
         }
         if (selected.contains("hybridSchedule")) batch("select o.student_user_id as sid, s.day_of_week, s.work_mode from hybrid_work_schedule s join internship_details i on i.id=s.internship_id join internship_onboarding o on o.id=i.onboarding_id where o.student_user_id in (:ids) order by case s.day_of_week when 'MONDAY' then 1 when 'TUESDAY' then 2 when 'WEDNESDAY' then 3 when 'THURSDAY' then 4 when 'FRIDAY' then 5 when 'SATURDAY' then 6 else 7 end", params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "hybridSchedule", describe(rs, "day_of_week", "work_mode")));
+                rs -> {
+                    String desc = describe(rs, "day_of_week", "work_mode");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "hybridSchedule", desc));
+                });
         if (has(selected, "skills", "skillProvenance")) batch("select pp.student_user_id as sid, s.display_name, s.source from student_skills s join student_professional_profiles pp on pp.id=s.professional_profile_id where pp.student_user_id in (:ids) and s.is_active=true order by s.display_name", params, rs -> {
-            var row = byId.get(rs.getLong("sid")); append(row, selected, "skills", rs.getString("display_name")); append(row, selected, "skillProvenance", describe(rs, "display_name", "source"));
+            String name = rs.getString("display_name");
+            String prov = describe(rs, "display_name", "source");
+            forEachRow(byId, rs.getLong("sid"), row -> {
+                append(row, selected, "skills", name);
+                append(row, selected, "skillProvenance", prov);
+            });
         });
         if (selected.contains("skillSuggestions")) batch("select pp.student_user_id as sid, s.display_name, s.review_status from student_skill_suggestions s join student_professional_profiles pp on pp.id=s.professional_profile_id join resume_analyses ra on ra.id=s.resume_analysis_id join student_resumes r on r.id=ra.resume_id where pp.student_user_id in (:ids) and r.is_active=true order by s.display_name", params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "skillSuggestions", describe(rs, "display_name", "review_status")));
+                rs -> {
+                    String desc = describe(rs, "display_name", "review_status");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "skillSuggestions", desc));
+                });
         if (selected.contains("resumeHistory")) batch("select pp.student_user_id as sid, r.original_filename, r.parsing_status, r.is_active, r.uploaded_at from student_resumes r join student_professional_profiles pp on pp.id=r.professional_profile_id where pp.student_user_id in (:ids) order by r.uploaded_at, r.id", params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "resumeHistory", describe(rs, "original_filename", "parsing_status", "is_active", "uploaded_at")));
+                rs -> {
+                    String desc = describe(rs, "original_filename", "parsing_status", "is_active", "uploaded_at");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "resumeHistory", desc));
+                });
         String analysisJoin = " join resume_analyses ra on ra.id=x.analysis_id join student_resumes r on r.id=ra.resume_id and r.is_active=true join student_professional_profiles pp on pp.id=r.professional_profile_id where pp.student_user_id in (:ids) order by x.sort_order, x.id";
         if (selected.contains("extractedSkills")) batch("select pp.student_user_id as sid, x.name from resume_extracted_skills x" + analysisJoin, params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "extractedSkills", rs.getString("name")));
+                rs -> {
+                    String name = rs.getString("name");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "extractedSkills", name));
+                });
         if (selected.contains("certifications")) batch("select pp.student_user_id as sid, x.name from resume_extracted_certifications x" + analysisJoin, params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "certifications", rs.getString("name")));
+                rs -> {
+                    String name = rs.getString("name");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "certifications", name));
+                });
         if (selected.contains("education")) batch("select pp.student_user_id as sid, x.degree, x.field, x.institution from resume_extracted_education x" + analysisJoin, params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "education", describe(rs, "degree", "field", "institution")));
+                rs -> {
+                    String desc = describe(rs, "degree", "field", "institution");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "education", desc));
+                });
         if (selected.contains("experience")) batch("select pp.student_user_id as sid, x.title, x.company, x.start_date, x.end_date from resume_extracted_experiences x" + analysisJoin, params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "experience", describe(rs, "title", "company", "start_date", "end_date")));
+                rs -> {
+                    String desc = describe(rs, "title", "company", "start_date", "end_date");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "experience", desc));
+                });
         if (has(selected, "attendanceCount", "presentCount", "absentCount", "verifiedCount", "unverifiedCount", "notPerformedCount", "historicalCount")) {
             for (var row : rows) for (String key : List.of("attendanceCount", "presentCount", "absentCount", "verifiedCount", "unverifiedCount", "notPerformedCount", "historicalCount")) if (selected.contains(key)) row.put(key, 0L);
             String liveness = AttendanceLivenessSql.status("ar", "e");
@@ -212,36 +261,54 @@ public class DashboardReportRepository {
                     + "from attendance_records ar left join attendance_evidence e on e.attendance_id=ar.id "
                     + "where ar.deleted_at is null and ar.student_user_id in (:ids)"
                     + attendanceWindow + " group by ar.student_user_id", params, rs -> {
-                var row = byId.get(rs.getLong("sid"));
-                for (String[] pair : new String[][]{{"attendanceCount","attendance_count"},{"presentCount","present_count"},{"absentCount","absent_count"},{"verifiedCount","verified_count"},{"unverifiedCount","unverified_count"},{"notPerformedCount","not_performed_count"},{"historicalCount","historical_count"}})
-                    if (selected.contains(pair[0])) row.put(pair[0], rs.getLong(pair[1]));
+                long sid = rs.getLong("sid");
+                Map<String, Long> counts = new HashMap<>();
+                for (String[] pair : new String[][]{{"attendanceCount","attendance_count"},{"presentCount","present_count"},{"absentCount","absent_count"},{"verifiedCount","verified_count"},{"unverifiedCount","unverified_count"},{"notPerformedCount","not_performed_count"},{"historicalCount","historical_count"}}) {
+                    if (selected.contains(pair[0])) counts.put(pair[0], rs.getLong(pair[1]));
+                }
+                forEachRow(byId, sid, row -> counts.forEach(row::put));
             });
         }
         if (selected.contains("attendanceHistory")) batch("select ar.student_user_id as sid, ar.attendance_date, ar.attendance_result, " + AttendanceLivenessSql.status("ar", "e") + " as liveness_status, ar.submission_type, ar.server_submitted_at from attendance_records ar left join attendance_evidence e on e.attendance_id=ar.id where ar.deleted_at is null and ar.student_user_id in (:ids)" + attendanceWindow + " order by ar.attendance_date", params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "attendanceHistory", describe(rs, "attendance_date", "attendance_result", "liveness_status", "submission_type", "server_submitted_at")));
+                rs -> {
+                    String desc = describe(rs, "attendance_date", "attendance_result", "liveness_status", "submission_type", "server_submitted_at");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "attendanceHistory", desc));
+                });
         if (selected.contains("attendanceEvidence")) batch("select ar.student_user_id as sid, ar.attendance_date, " + AttendanceLivenessSql.status("ar", "e") + " as liveness_status, " + AttendanceLivenessSql.reason("ar", "e") + " as liveness_reason, e.* from attendance_evidence e join attendance_records ar on ar.id=e.attendance_id where ar.deleted_at is null and ar.student_user_id in (:ids)" + attendanceWindow + " order by ar.attendance_date", params, rs -> {
             List<String> parts = new ArrayList<>(); parts.add(text(rs.getObject("attendance_date")));
             for (String column : List.of("liveness_status", "liveness_reason", "expected_work_mode", "daily_work_summary", "metadata_consistent", "camera_capture_used", "image_media_type", "image_size_bytes", "ai_challenge_type", "ai_face_detected", "ai_single_face", "ai_quality_passed", "ai_liveness_passed", "ai_model_version", "ai_processed_at", "ai_failure_reason")) {
                 Object value = rs.getObject(column); if (value != null) parts.add(column.replace('_', ' ') + ": " + text(value));
             }
-            append(byId.get(rs.getLong("sid")), selected, "attendanceEvidence", String.join(" | ", parts));
+            String joined = String.join(" | ", parts);
+            forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "attendanceEvidence", joined));
         });
         if (selected.contains("monthlyReportCount") && !has(selected, "monthlyReports", "monthlyPhotos")) {
             rows.forEach(row -> row.put("monthlyReportCount", 0L));
             batch("select o.student_user_id as sid, count(*) as reports_count from monthly_progress_reports m join internship_details i on i.id=m.student_internship_id join internship_onboarding o on o.id=i.onboarding_id where m.deleted_at is null and o.student_user_id in (:ids)" + monthlyWindow + " group by o.student_user_id", params,
-                    rs -> byId.get(rs.getLong("sid")).put("monthlyReportCount", rs.getLong("reports_count")));
+                    rs -> {
+                        long sid = rs.getLong("sid");
+                        long count = rs.getLong("reports_count");
+                        forEachRow(byId, sid, row -> row.put("monthlyReportCount", count));
+                    });
         }
         if (has(selected, "monthlyReports", "monthlyPhotos")) {
             rows.forEach(row -> row.put("monthlyReportCount", 0L));
             batch("select o.student_user_id as sid, m.* from monthly_progress_reports m join internship_details i on i.id=m.student_internship_id join internship_onboarding o on o.id=i.onboarding_id where m.deleted_at is null and o.student_user_id in (:ids)" + monthlyWindow + " order by m.report_month_number", params, rs -> {
-                var row = byId.get(rs.getLong("sid")); row.put("monthlyReportCount", ((Number) row.get("monthlyReportCount")).longValue() + 1);
                 String month = "Month " + rs.getInt("report_month_number") + ": ";
-                append(row, selected, "monthlyReports", month + describe(rs, "period_start", "period_end", "work_description", "submitted_at", "review_status", "revision", "reviewed_at", "rejection_reason"));
-                append(row, selected, "monthlyPhotos", month + describe(rs, "photo_original_name", "photo_mime_type", "photo_size", "image_width", "image_height", "image_sha256"));
+                String rDesc = month + describe(rs, "period_start", "period_end", "work_description", "submitted_at", "review_status", "revision", "reviewed_at", "rejection_reason");
+                String pDesc = month + describe(rs, "photo_original_name", "photo_mime_type", "photo_size", "image_width", "image_height", "image_sha256");
+                forEachRow(byId, rs.getLong("sid"), row -> {
+                    row.put("monthlyReportCount", ((Number) row.get("monthlyReportCount")).longValue() + 1);
+                    append(row, selected, "monthlyReports", rDesc);
+                    append(row, selected, "monthlyPhotos", pDesc);
+                });
             });
         }
         if (selected.contains("assignmentHistory")) batch("select a.student_user_id as sid, mp.name, mu.email, au.email as assigned_by_email, a.assigned_at, a.ended_at, a.active from mentor_student_assignments a join users mu on mu.id=a.mentor_user_id left join mentor_profiles mp on mp.user_id=mu.id join users au on au.id=a.assigned_by where a.student_user_id in (:ids) order by a.assigned_at", params,
-                rs -> append(byId.get(rs.getLong("sid")), selected, "assignmentHistory", describe(rs, "name", "email", "assigned_by_email", "assigned_at", "ended_at", "active")));
+                rs -> {
+                    String desc = describe(rs, "name", "email", "assigned_by_email", "assigned_at", "ended_at", "active");
+                    forEachRow(byId, rs.getLong("sid"), row -> append(row, selected, "assignmentHistory", desc));
+                });
     }
     private static boolean has(Set<String> selected, String... keys) { return Arrays.stream(keys).anyMatch(selected::contains); }
     private void batch(String sql, MapSqlParameterSource params, RowCallbackHandler handler) { jdbc.query(sql, params, handler); }

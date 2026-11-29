@@ -1,3 +1,5 @@
+import { api } from "./api";
+
 /**
  * Overview Analytics Export Utility
  * Provides table exports (Excel .xlsx, CSV .csv, PDF .pdf)
@@ -108,161 +110,42 @@ function escapeXml(unsafe: any): string {
 }
 
 /**
- * Exports tabular records to Microsoft Excel XML Spreadsheet format (.xlsx / .xml compatible).
- * Excel natively renders bold title banners, headers, column widths, and cells.
+ * Exports tabular records to real Microsoft Excel OOXML format (.xlsx) via backend Apache POI.
+ * If backend export is unavailable, falls back gracefully to standard CSV.
  */
-export function exportTableToExcel<T>(opts: TableExportOptions<T>): void {
-  const xmlRows: string[] = [];
-
-  // Title Row
-  xmlRows.push(`
-    <Row ss:Height="28">
-      <Cell ss:MergeAcross="${Math.max(0, opts.columns.length - 1)}" ss:StyleID="TitleStyle">
-        <Data ss:Type="String">${escapeXml(opts.title)}</Data>
-      </Cell>
-    </Row>
-  `);
-
-  // Subtitle / Session Row
-  const subInfo = [
-    opts.sessionName ? `Session: ${opts.sessionName}` : "",
-    opts.subtitle ? opts.subtitle : "",
-    opts.totalRecordsLabel ? opts.totalRecordsLabel : `Total Records: ${opts.data.length}`,
-    `Exported: ${new Date().toLocaleString()}`,
-  ]
-    .filter(Boolean)
-    .join(" | ");
-
-  xmlRows.push(`
-    <Row ss:Height="20">
-      <Cell ss:MergeAcross="${Math.max(0, opts.columns.length - 1)}" ss:StyleID="SubTitleStyle">
-        <Data ss:Type="String">${escapeXml(subInfo)}</Data>
-      </Cell>
-    </Row>
-  `);
-
-  xmlRows.push('<Row ss:Height="12"></Row>'); // Spacer
-
-  // Header Row
-  const headerCells = opts.columns
-    .map(
-      (c) => `
-    <Cell ss:StyleID="HeaderStyle">
-      <Data ss:Type="String">${escapeXml(c.header)}</Data>
-    </Cell>`
-    )
-    .join("");
-  xmlRows.push(`<Row ss:Height="24">${headerCells}</Row>`);
-
-  // Data Rows
-  opts.data.forEach((item, index) => {
-    const isEven = index % 2 === 0;
-    const styleId = isEven ? "DataStyleEven" : "DataStyleOdd";
-    const cells = opts.columns
-      .map((c) => {
-        const val = c.accessor(item, index);
-        const isNum = typeof val === "number" && !isNaN(val);
-        const type = isNum ? "Number" : "String";
-        const cleanVal = val === null || val === undefined ? "—" : val;
-        return `
-      <Cell ss:StyleID="${styleId}">
-        <Data ss:Type="${type}">${escapeXml(cleanVal)}</Data>
-      </Cell>`;
-      })
-      .join("");
-    xmlRows.push(`<Row ss:Height="20">${cells}</Row>`);
-  });
-
-  // Calculate approximate column widths
-  const columnDefs = opts.columns
-    .map((c) => {
-      const width = c.width ? c.width * 7.5 : Math.max(120, c.header.length * 9);
-      return `<Column ss:Width="${width}" ss:AutoFitWidth="1"/>`;
+export async function exportTableToExcel<T>(opts: TableExportOptions<T>): Promise<void> {
+  const cleanFilename = opts.filename.endsWith(".xlsx") ? opts.filename : `${opts.filename}.xlsx`;
+  const headers = opts.columns.map((c) => c.header);
+  const rows = opts.data.map((item, index) =>
+    opts.columns.map((c) => {
+      const val = c.accessor(item, index);
+      return val === null || val === undefined ? "—" : String(val);
     })
-    .join("\n");
+  );
 
-  const spreadsheetXml = `<?xml version="1.0" encoding="UTF-8"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:html="http://www.w3.org/TR/REC-html40">
- <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">
-  <Title>${escapeXml(opts.title)}</Title>
-  <Subject>Internship Management System Overview Report</Subject>
-  <Created>${new Date().toISOString()}</Created>
- </DocumentProperties>
- <Styles>
-  <Style ss:ID="Default" ss:Name="Normal">
-   <Alignment ss:Vertical="Center"/>
-   <Borders/>
-   <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="11" ss:Color="#1E293B"/>
-   <Interior/>
-   <NumberFormat/>
-   <Protection/>
-  </Style>
-  <Style ss:ID="TitleStyle">
-   <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
-   <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="16" ss:Color="#0F172A" ss:Bold="1"/>
-   <Interior ss:Color="#E2E8F0" ss:Pattern="Solid"/>
-  </Style>
-  <Style ss:ID="SubTitleStyle">
-   <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
-   <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="10" ss:Color="#475569" ss:Italic="1"/>
-   <Interior ss:Color="#F1F5F9" ss:Pattern="Solid"/>
-  </Style>
-  <Style ss:ID="HeaderStyle">
-   <Alignment ss:Horizontal="Left" ss:Vertical="Center" ss:WrapText="1"/>
-   <Borders>
-    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2" ss:Color="#94A3B8"/>
-    <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
-   </Borders>
-   <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="11" ss:Color="#FFFFFF" ss:Bold="1"/>
-   <Interior ss:Color="#1E40AF" ss:Pattern="Solid"/>
-  </Style>
-  <Style ss:ID="DataStyleEven">
-   <Alignment ss:Vertical="Center" ss:WrapText="1"/>
-   <Borders>
-    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>
-   </Borders>
-   <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="10" ss:Color="#1E293B"/>
-   <Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/>
-  </Style>
-  <Style ss:ID="DataStyleOdd">
-   <Alignment ss:Vertical="Center" ss:WrapText="1"/>
-   <Borders>
-    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>
-   </Borders>
-   <Font ss:FontName="Calibri" x:Family="Swiss" ss:Size="10" ss:Color="#1E293B"/>
-   <Interior ss:Color="#F8FAFC" ss:Pattern="Solid"/>
-  </Style>
- </Styles>
- <Worksheet ss:Name="Overview Records">
-  <Table ss:DefaultColumnWidth="90" ss:DefaultRowHeight="20">
-   ${columnDefs}
-   ${xmlRows.join("\n")}
-  </Table>
-  <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
-   <Selected/>
-   <FreezePanes/>
-   <FrozenNoSplit/>
-   <SplitPane>
-    <Pane ss:Number="3">
-     <RangeSelection ss:Pane="3"/>
-    </Pane>
-   </SplitPane>
-   <ProtectObjects>False</ProtectObjects>
-   <ProtectScenarios>False</ProtectScenarios>
-  </WorksheetOptions>
- </Worksheet>
-</Workbook>`;
+  try {
+    const res = await api.post<Blob>(
+      "/admin/dashboard/export-table",
+      {
+        title: opts.title,
+        sessionName: opts.sessionName,
+        subtitle: opts.subtitle,
+        filename: cleanFilename,
+        format: "XLSX",
+        headers,
+        rows,
+      },
+      { responseType: "blob", timeout: 60_000 }
+    );
 
-  const blob = new Blob([spreadsheetXml], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=utf-8",
-  });
-  const filename = opts.filename.endsWith(".xlsx") ? opts.filename : `${opts.filename}.xlsx`;
-  downloadBlob(blob, filename);
+    const blob = new Blob([res.data], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    downloadBlob(blob, cleanFilename);
+  } catch (err) {
+    console.error("Backend binary XLSX export failed, falling back to CSV", err);
+    exportTableToCsv(opts);
+  }
 }
 
 /**

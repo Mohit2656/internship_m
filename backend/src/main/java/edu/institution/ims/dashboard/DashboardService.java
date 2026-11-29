@@ -4,6 +4,7 @@ import edu.institution.ims.dashboard.dto.*;
 import edu.institution.ims.internship.*;
 import edu.institution.ims.user.Role;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -1090,7 +1091,7 @@ public class DashboardService {
         return new FullTimeEmployment(values.getOrDefault(true, 0L), values.getOrDefault(false, 0L));
     }
     private List<TopCompany> topCompanies(Long sessionId) {
-        List<TopCompanyProjection> rows = analytics.topCompanies(Role.STUDENT, PageRequest.of(0, 5), sessionId);
+        List<TopCompanyProjection> rows = analytics.topCompanies(Role.STUDENT, Pageable.unpaged(), sessionId);
         if (rows == null) return List.of();
         return rows.stream()
                 .filter(row -> row != null && row.getCompanyName() != null && !row.getCompanyName().isBlank())

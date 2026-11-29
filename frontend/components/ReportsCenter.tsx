@@ -252,7 +252,77 @@ export function ReportsCenter({ role, attendanceOnly = false }: { role: "ADMIN" 
           <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
             <h2 className="report-document text-xl font-bold">{report?.title}</h2><p className="mt-2 text-sm text-slate-600">{report?.description}</p>
             {report?.available && <div className="mt-4"><button data-button-variant="text" type="button" disabled={busy} className="text-sm underline" onClick={() => setPickerOpen(value => !value)}>Choose {role === "MENTOR" ? "assigned " : ""}students</button>{pickerOpen && <div className="mt-3 rounded-lg border border-slate-200 p-4"><label className="text-sm">Search students<input className={control} value={pickerSearch} onChange={e => { setPickerSearch(e.target.value); setPickerPage(0); }} /></label><button data-button-variant="text" type="button" className="mt-2 text-sm" onClick={() => { setIds(""); setPage(0); }}>Use all authorized students</button>{pickerError && <p role="alert" className="text-red-700">{pickerError}</p>}<div className="mt-3 space-y-2">{picker?.rows.map((row, index) => <label key={`picker-row-${row.studentId ?? "s"}-${row.uid ?? "u"}-${row.company ?? "c"}-${index}`} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy} checked={ids.split(",").map(id => id.trim()).includes(String(row.studentId))} onChange={e => { const next = new Set(ids.split(",").map(id => id.trim()).filter(Boolean)); if (e.target.checked) next.add(String(row.studentId)); else next.delete(String(row.studentId)); setIds([...next].join(", ")); setPage(0); }} />{display(row.studentName)} · {display(row.uid)} · {display(row.company)}</label>)}</div>{picker && <div className="mt-3 flex gap-4"><button data-button-variant="text" type="button" disabled={pickerPage === 0} onClick={() => setPickerPage(p => p - 1)} className="text-sm">Previous students</button><button data-button-variant="text" type="button" disabled={(pickerPage + 1) * 50 >= picker.totalRows} onClick={() => setPickerPage(p => p + 1)} className="text-sm">Next students</button></div>}</div>}</div>}
-            {report?.available && <><fieldset disabled={busy} className="mt-5"><legend className="font-semibold">Filters</legend><div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{availableFilters.map(filter => <label key={filter.id} className="text-sm">{filter.label}{filter.type === "select" ? <select className={control} value={filters[filter.id] || ""} onChange={e => { setFilters({ ...filters, [filter.id]: e.target.value }); setPage(0); }}><option value="">All</option>{filter.choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</select> : <input className={control} type={filter.type} value={filters[filter.id] || ""} onChange={e => { setFilters({ ...filters, [filter.id]: e.target.value }); setPage(0); }} />}<span className="mt-1 block text-xs text-slate-500">{filter.description}</span></label>)}<label className="text-sm">Selected student account IDs<input className={control} value={ids} onChange={e => { setIds(e.target.value); setPage(0); }} placeholder="e.g. 12, 18, 24" /><span className="mt-1 block text-xs text-slate-500">Leave blank for all authorized students. Every selected ID is checked by the server.</span></label></div><button data-button-variant="text" type="button" className="mt-3 text-sm" onClick={() => { setFilters({}); setIds(""); setPage(0); }}>Clear filters</button></fieldset>
+            {report?.available && (
+              <>
+                <details className="mt-5 rounded-xl border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-900/50" open>
+                  <summary className="cursor-pointer font-semibold text-sm text-slate-800 dark:text-slate-200 select-none flex items-center justify-between">
+                    <span>Filters {Object.values(filters).filter(Boolean).length > 0 && <span className="ml-1.5 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-900/60 dark:text-blue-300">{Object.values(filters).filter(Boolean).length}</span>}</span>
+                    <span className="text-xs text-blue-600 dark:text-blue-400 font-normal">Toggle Filters</span>
+                  </summary>
+                  <fieldset disabled={busy} className="mt-4">
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {availableFilters.map((filter) => (
+                        <label key={filter.id} className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          {filter.label}
+                          {filter.type === "select" ? (
+                            <select
+                              className={control}
+                              value={filters[filter.id] || ""}
+                              onChange={(e) => {
+                                setFilters({ ...filters, [filter.id]: e.target.value });
+                                setPage(0);
+                              }}
+                            >
+                              <option value="">All</option>
+                              {filter.choices.map((choice) => (
+                                <option key={choice.value} value={choice.value}>
+                                  {choice.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              className={control}
+                              type={filter.type}
+                              placeholder={filter.label}
+                              value={filters[filter.id] || ""}
+                              onChange={(e) => {
+                                setFilters({ ...filters, [filter.id]: e.target.value });
+                                setPage(0);
+                              }}
+                            />
+                          )}
+                        </label>
+                      ))}
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Student Account IDs
+                        <input
+                          className={control}
+                          value={ids}
+                          onChange={(e) => {
+                            setIds(e.target.value);
+                            setPage(0);
+                          }}
+                          placeholder="e.g. 12, 18, 24 (optional)"
+                        />
+                      </label>
+                    </div>
+                    {Object.values(filters).some(Boolean) && (
+                      <button
+                        data-button-variant="text"
+                        type="button"
+                        className="mt-3 text-xs text-blue-600 dark:text-blue-400 font-semibold"
+                        onClick={() => {
+                          setFilters({});
+                          setIds("");
+                          setPage(0);
+                        }}
+                      >
+                        Clear all filters
+                      </button>
+                    )}
+                  </fieldset>
+                </details>
             <details className="mt-5 rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-semibold">Report columns ({selected.length}/{report.fields.length})</summary><div className="mt-3 flex gap-4"><button data-button-variant="text" type="button" disabled={busy} onClick={() => setSelected(report.fields.filter(field => report.id !== "MONTHLY_PROGRESS" || field.defaultSelected).map(field => field.id))} className="text-sm">Select All</button><button data-button-variant="text" type="button" disabled={busy} onClick={() => setSelected([])} className="text-sm">Deselect All</button></div><div className="mt-3 grid gap-2 sm:grid-cols-2">{report.fields.map(field => <label key={field.id} className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy} checked={selected.includes(field.id)} onChange={e => setSelected(report.fields.filter(item => item.id === field.id ? e.target.checked : selected.includes(item.id)).map(item => item.id))} />{field.label}</label>)}</div></details>
             <div className="mt-5 flex flex-wrap items-center gap-3"><button type="button" className={button} disabled={busy || previewBusy || !current || !selected.length} onClick={() => void download("XLSX")}>Export Excel</button><button type="button" className={button} disabled={busy || previewBusy || !current || !selected.length} onClick={() => void download("CSV")}>Export CSV</button><button type="button" className={button} disabled={busy || previewBusy || !current || !selected.length} onClick={() => void download("PDF")}>Export PDF</button><span aria-live="polite" className="text-sm text-slate-600">{busy ? "Generating report…" : previewBusy ? "Loading preview…" : current ? `${current.totalRows} records match. Export includes all matching records.` : "Select at least one column."}</span></div>
             {current && <><div className="mt-5 flex flex-wrap gap-4">{Object.entries(current.summary).map(([key, value]) => <div key={key} className="rounded-lg bg-slate-50 p-3 border border-slate-200"><span className="block text-xs text-slate-600">{summaryLabel(key)}</span><strong className="text-sm font-bold text-slate-900">{typeof value === "number" ? Number(value.toFixed(1)) : display(value)}</strong></div>)}</div>
@@ -330,7 +400,7 @@ export function ReportsCenter({ role, attendanceOnly = false }: { role: "ADMIN" 
               </div>
             )}
             <div className="mt-4 flex items-center gap-4"><button type="button" className={button} disabled={busy || page === 0} onClick={() => setPage(n => n - 1)}>Previous</button><span>Page {page + 1}</span><button type="button" className={button} disabled={busy || (page + 1) * 50 >= current.totalRows} onClick={() => setPage(n => n + 1)}>Next</button></div></>}
-            </>}
+            </>)}
           </section>
         </div>
 

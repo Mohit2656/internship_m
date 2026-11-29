@@ -213,7 +213,7 @@ function StudentDirectory() {
     <ProtectedRoute role="ADMIN">
       <AppFrame>
         <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-          <BackButton fallbackHref="/admin/dashboard" fallbackLabel="Back to dashboard" />
+          <BackButton fallbackHref="/admin/dashboard" fallbackLabel="Back to dashboard" fixedFallback={true} />
 
           {/* Heading area matching Mentor Assigned Students reference */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">

@@ -215,6 +215,7 @@ public class StudentAttendanceDirectoryService {
             }
         }
 
+        Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
         // 1. Student actual submissions (non-automatic, non-deleted, within date
         // bounds)
         Set<LocalDate> submittedDates = new HashSet<>();
@@ -227,8 +228,6 @@ public class StudentAttendanceDirectoryService {
                     && date.isBefore(curInternship.getStartDate()))
                 continue;
             if (curInternship != null && curInternship.getEndDate() != null && date.isAfter(curInternship.getEndDate()))
-                continue;
-            if (date.isAfter(today))
                 continue;
             submittedDates.add(date);
         }
@@ -268,7 +267,7 @@ public class StudentAttendanceDirectoryService {
                     approvedExtraWorkingDays++;
 
                 if (workingDay && !holiday && !leave && !approvedHoliday
-                        && policies.resolve(internship, d).configurationReady()) {
+                        && isTrackedWorkingPolicy(internship, d, hybridConfiguredByInternship)) {
                     workingDays++;
                 }
             }
@@ -285,8 +284,7 @@ public class StudentAttendanceDirectoryService {
             var curInternship = record.getInternship() != null ? record.getInternship() : internship;
             if (curInternship == null)
                 continue;
-            if (date.isAfter(today)
-                    || (curInternship.getStartDate() != null && date.isBefore(curInternship.getStartDate()))
+            if ((curInternship.getStartDate() != null && date.isBefore(curInternship.getStartDate()))
                     || (curInternship.getEndDate() != null && date.isAfter(curInternship.getEndDate())))
                 continue;
 
@@ -300,7 +298,7 @@ public class StudentAttendanceDirectoryService {
 
             // Exclude if institutional student leave
             if (calendar.isExcluded(record.getStudent().getId(), date)
-                    || !policies.resolve(curInternship, date).configurationReady())
+                    || !isTrackedWorkingPolicy(curInternship, date, hybridConfiguredByInternship))
                 continue;
 
             boolean isScheduledWorkingDay = isWorkingDay(curInternship, date);
@@ -346,6 +344,20 @@ public class StudentAttendanceDirectoryService {
                 total == 0 ? null
                         : BigDecimal.valueOf(present * 100).divide(BigDecimal.valueOf(total), 1, RoundingMode.HALF_UP),
                 approvedHolidayDays, totalExtraWorkingDays);
+    }
+
+    private boolean isTrackedWorkingPolicy(InternshipDetails internship, LocalDate date,
+            Map<Long, Boolean> hybridConfiguredByInternship) {
+        if (policies.resolve(internship, date).configurationReady()) {
+            return true;
+        }
+        if (internship.getInternshipMode() != InternshipMode.HYBRID) {
+            return false;
+        }
+        Long id = internship.getId();
+        boolean configured = id != null && hybridConfiguredByInternship.computeIfAbsent(id,
+                policies::hasConfiguredHybridSchedule);
+        return !configured;
     }
 
     private static boolean isWorkingDay(InternshipDetails internship, LocalDate date) {

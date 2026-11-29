@@ -41,7 +41,13 @@ public class InternshipCompletionService {
             + "when i.completion_status = 'COMPLETED' and i.completed_at is not null then cast(i.completed_at as date) "
             + "when i.end_date is not null and i.end_date < :completionToday then i.end_date "
             + "else null end";
-    public static final String STATUS_SQL="case when i.completion_status='TERMINATED_EARLY' or i.lifecycle_status='TERMINATED_EARLY' then 'TERMINATED_EARLY' when i.completion_status='COMPLETED' or (i.end_date is not null and i.end_date < :completionToday) then 'COMPLETED' when i.start_date is not null and i.start_date > :completionToday then 'NOT_STARTED' else 'IN_PROGRESS' end";
+    public static final String STATUS_SQL="case "
+            + "when i.id is null then 'NOT_STARTED' "
+            + "when i.completion_status='TERMINATED_EARLY' or i.lifecycle_status='TERMINATED_EARLY' then 'TERMINATED_EARLY' "
+            + "when i.completion_status='COMPLETED' then 'COMPLETED' "
+            + "when i.end_date is not null and i.end_date < :completionToday then 'COMPLETION_PENDING' "
+            + "when i.start_date is not null and i.start_date > :completionToday then 'NOT_STARTED' "
+            + "else 'IN_PROGRESS' end";
 
     @Transactional(readOnly=true)
     @PreAuthorize("hasRole('ADMIN')")
@@ -143,7 +149,7 @@ public class InternshipCompletionService {
         if("TERMINATED_EARLY".equals(saved)) return "TERMINATED_EARLY";
         if("COMPLETED".equals(saved)) return saved;
         LocalDate today=InternshipLifecycle.today(clock);
-        return (end!=null && end.isBefore(today))?"COMPLETED":start!=null && start.isAfter(today)?"NOT_STARTED":"IN_PROGRESS";
+        return (end!=null && end.isBefore(today))?"COMPLETION_PENDING":start!=null && start.isAfter(today)?"NOT_STARTED":"IN_PROGRESS";
     }
     private static LocalDate min(LocalDate a,LocalDate b) { return a.isBefore(b)?a:b; }
     private static Long number(Object n) { return n==null?null:((Number)n).longValue(); }
@@ -172,33 +178,37 @@ public class InternshipCompletionService {
                 +"coalesce(sum(case when i.id is not null and (i.completion_status is null or i.completion_status<>'COMPLETED') and (i.end_date is null or i.end_date >= :completionToday) and (i.start_date is null or i.start_date <= :completionToday) then 1 else 0 end),0) as active"+base,params);
         long total=((Number)counts.get("total")).longValue(),completed=((Number)counts.get("completed")).longValue(),pending=((Number)counts.get("pending")).longValue(),active=((Number)counts.get("active")).longValue();
         Stats stats=new Stats(((Number)counts.get("students")).longValue(),total,completed,active,pending,total==0?0:Math.round(10000.0*completed/total)/100.0);
-        String where=base+" and i.id is not null";
-        if(search!=null && !search.isBlank()) {
-            if(search.length()>254) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Search must be 254 characters or fewer");
-            params.addValue("search","%"+search.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%");
-            where+=" and (lower(coalesce(p.student_name,sa.student_name,u.email)) like :search escape '!' or lower(coalesce(p.uid,sa.uid,'')) like :search escape '!' or lower(i.company_name) like :search escape '!')";
-        }
+        String where=base;
         if(status!=null && !status.isBlank()) {
             if(!Set.of("COMPLETED","IN_PROGRESS","NOT_STARTED","COMPLETION_PENDING").contains(status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid completion status");
             if("COMPLETION_PENDING".equals(status)) {
-                where+=" and (i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday)";
+                where+=" and (i.id is not null and i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday)";
+            } else if("NOT_STARTED".equals(status)) {
+                where+=" and (("+STATUS_SQL+")='NOT_STARTED' and (i.id is not null or not exists (select 1 from internship_onboarding io2 join internship_details id2 on id2.onboarding_id = io2.id where io2.student_user_id = u.id and id2.deleted_at is null)))";
             } else {
-                params.addValue("status",status); where+=" and ("+STATUS_SQL+")=:status";
+                params.addValue("status",status); where+=" and i.id is not null and ("+STATUS_SQL+")=:status";
             }
+        } else {
+            where+=" and (i.id is not null or not exists (select 1 from internship_onboarding io2 join internship_details id2 on id2.onboarding_id = io2.id where io2.student_user_id = u.id and id2.deleted_at is null))";
+        }
+        if(search!=null && !search.isBlank()) {
+            if(search.length()>254) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Search must be 254 characters or fewer");
+            params.addValue("search","%"+search.strip().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%");
+            where+=" and (lower(coalesce(p.student_name,sa.student_name,u.email)) like :search escape '!' or lower(coalesce(p.uid,sa.uid,'')) like :search escape '!' or lower(coalesce(i.company_name,'')) like :search escape '!')";
         }
         String order=switch(sort==null?"completionDate":sort) {
             case "name" -> "student_name asc,u.id";
-            case "company" -> "i.company_name asc,u.id";
-            case "startDate" -> "i.start_date desc,u.id";
+            case "company" -> "coalesce(i.company_name, 'zzz') asc,u.id";
+            case "startDate" -> "i.start_date desc nulls last,u.id";
             case "completionDate" -> "(" + COMPLETION_DATE_SQL + ") desc nulls last,u.id";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported sort");
         };
         int safePage=Math.max(0,Math.min(page,1000000));
         long rows=named.queryForObject("select count(*)"+where,params,Long.class);
-        params.addValue("offset",safePage*30);
+        params.addValue("offset",safePage*500);
         List<Map<String,Object>> content=named.queryForList("select u.id as \"studentId\",coalesce(p.student_name,sa.student_name,u.email) as student_name,coalesce(p.uid,sa.uid) as uid,"
-                +"i.company_name as company,coalesce(mp.name,mu.email) as mentor,i.start_date as \"startDate\",i.end_date as \"endDate\",("+COMPLETION_DATE_SQL+") as \"completionDate\","
-                +"reviewer.email as reviewer,("+STATUS_SQL+") as status"+where+" order by "+order+" limit 30 offset :offset",params);
+                +"coalesce(i.company_name, '—') as company,coalesce(mp.name,mu.email) as mentor,i.start_date as \"startDate\",i.end_date as \"endDate\",("+COMPLETION_DATE_SQL+") as \"completionDate\","
+                +"reviewer.email as reviewer,("+STATUS_SQL+") as status"+where+" order by "+order+" limit 500 offset :offset",params);
         return new Page(selected,stats,content,rows,safePage);
     }
 }

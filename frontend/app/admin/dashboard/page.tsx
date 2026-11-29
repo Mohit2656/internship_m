@@ -53,7 +53,7 @@ function Section({
             aria-label={`View ${title} pie chart`}
             title={`View ${title} graphical breakdown`}
             onClick={onChartClick}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-950/40 shadow-2xs transition-colors"
+            className="section-chart-btn chart-btn compact-btn inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-950/40 shadow-2xs transition-colors"
           >
             <svg
               className="h-3.5 w-3.5"
@@ -139,7 +139,7 @@ function InteractiveSummaryCard({
                 e.stopPropagation();
                 onChartClick();
               }}
-              className="shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
+              className="chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -675,7 +675,7 @@ export default function AdminDashboard() {
                               params: item.params,
                             })
                           }
-                          className="flex flex-1 items-center justify-between text-left"
+                          className="dashboard-item-btn flex flex-1 items-center justify-between text-left"
                         >
                           <span className="font-medium text-slate-800 dark:text-slate-200">{item.label}</span>
                           <div className="flex items-center gap-2">
@@ -690,7 +690,7 @@ export default function AdminDashboard() {
                           aria-label={`View ${item.label} pie chart`}
                           title={`View ${item.label} pie chart`}
                           onClick={() => handleOpenChart(item.key, item.label, item.label, item.count, `${item.label} distribution breakdown.`)}
-                          className="shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
+                          className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
                         >
                           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
@@ -740,7 +740,7 @@ export default function AdminDashboard() {
                               params: item.params,
                             })
                           }
-                          className="flex-1 text-left"
+                          className="dashboard-item-btn flex-1 text-left"
                         >
                           <div className="flex justify-between gap-5 text-sm">
                             <span className="font-medium text-slate-700 dark:text-slate-300">{item.label}</span>
@@ -763,7 +763,7 @@ export default function AdminDashboard() {
                           aria-label={`View ${item.label} pie chart`}
                           title={`View ${item.label} pie chart`}
                           onClick={() => handleOpenChart("LIFECYCLE_PROGRESS", item.label, item.label, item.count, `${item.label} pipeline completion.`)}
-                          className="shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
+                          className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
                         >
                           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                             <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
@@ -816,7 +816,7 @@ export default function AdminDashboard() {
                                 params: { internshipSource: item.value },
                               })
                             }
-                            className="flex-1 text-left"
+                            className="dashboard-item-btn flex-1 text-left"
                           >
                             <div className="flex justify-between gap-4 text-sm">
                               <span className="font-medium text-slate-700 dark:text-slate-300">{item.label}</span>
@@ -831,7 +831,7 @@ export default function AdminDashboard() {
                             aria-label={`View Source: ${item.label} pie chart`}
                             title={`View Source: ${item.label} pie chart`}
                             onClick={() => handleOpenChart("INTERNSHIP_SOURCE", `Source: ${item.label}`, item.label, item.count, `${item.label} source distribution.`)}
-                            className="shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
+                            className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
                           >
                             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
@@ -882,7 +882,7 @@ export default function AdminDashboard() {
                                 params: { companyType: item.value },
                               })
                             }
-                            className="flex-1 text-left"
+                            className="dashboard-item-btn flex-1 text-left"
                           >
                             <div className="flex justify-between gap-4 text-sm">
                               <span className="font-medium text-slate-700 dark:text-slate-300">{item.label}</span>
@@ -897,7 +897,7 @@ export default function AdminDashboard() {
                             aria-label={`View Company Type: ${item.label} pie chart`}
                             title={`View Company Type: ${item.label} pie chart`}
                             onClick={() => handleOpenChart("COMPANY_TYPE", `Company Type: ${item.label}`, item.label, item.count, `${item.label} industry distribution.`)}
-                            className="shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
+                            className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
                           >
                             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
@@ -948,7 +948,7 @@ export default function AdminDashboard() {
                                 params: { internshipMode: item.value },
                               })
                             }
-                            className="flex-1 text-left"
+                            className="dashboard-item-btn flex-1 text-left"
                           >
                             <div className="flex justify-between gap-4 text-sm">
                               <span className="font-medium text-slate-700 dark:text-slate-300">{item.label}</span>
@@ -963,7 +963,7 @@ export default function AdminDashboard() {
                             aria-label={`View Mode: ${item.label} pie chart`}
                             title={`View Mode: ${item.label} pie chart`}
                             onClick={() => handleOpenChart("INTERNSHIP_MODE", `Mode: ${item.label}`, item.label, item.count, `${item.label} mode distribution.`)}
-                            className="shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
+                            className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
                           >
                             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
@@ -1133,12 +1133,12 @@ export default function AdminDashboard() {
                 )}
               </Section>
 
-              {/* SECTION 9: Top Companies by Student Count */}
-              <Section title="Top companies by student count"
-                subtitle="Click a company to inspect enrolled students, or view the company distribution chart."
-                onChartClick={() => handleOpenChart("TOP_COMPANIES", "Top Companies Distribution", "Top Companies", summary.topCompanies.length, "Breakdown of students across hiring organizations.")}
+              {/* SECTION 9: Companies by Student Count */}
+              <Section title="Companies by student count"
+                subtitle="All hiring organizations and student placement distribution in this session."
+                onChartClick={() => handleOpenChart("TOP_COMPANIES", "Companies Distribution", "All Companies", summary.topCompanies.length, "Breakdown of students across all hiring organizations.")}
               >
-                <div className="mt-5 overflow-x-auto">
+                <div className="mt-5 overflow-x-auto max-h-[420px] overflow-y-auto">
                   <table className="w-full text-sm">
                     <thead className="border-b text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                       <tr>
@@ -1206,7 +1206,7 @@ export default function AdminDashboard() {
                                       `Student distribution at ${company.companyName}.`
                                     );
                                   }}
-                                  className="p-1 rounded-lg border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 transition-all shadow-2xs"
+                                  className="chart-btn compact-btn p-1 rounded-lg border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 transition-all shadow-2xs"
                                 >
                                   <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                     <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
