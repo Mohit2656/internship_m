@@ -2,13 +2,45 @@
 
 import { useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { Attendance, AttendanceReviewAudit, AttendanceReviewStatus, attendanceReviewLabel, isAutomaticAbsence } from "@/lib/attendance";
+import { Attendance, AttendanceReviewAudit, AttendanceReviewStatus, attendanceReviewLabel, isAttendanceChangedByMentor, isAutomaticAbsence } from "@/lib/attendance";
 import { formatDateTime } from "@/lib/monthly-progress";
 import { resumeError } from "@/lib/professional-profile";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 
 export function AttendanceReviewFeedback({ record }: { record: Attendance }) {
-  return <div className="mt-2 text-sm"><p className={`font-semibold ${record.review?.status === "REJECTED" ? "text-red-700" : "text-slate-800"}`}>{record.attendanceResult === "PENDING_MENTOR_REVIEW" ? attendanceReviewLabel(record.review?.status) : record.review?.status === "APPROVED" || record.review?.status === "REJECTED" ? attendanceReviewLabel(record.review.status) : "Finalized automatically"}</p>{record.review?.reviewedAt && <p className="mt-1 text-xs text-slate-500">{record.review.reviewerName || "Faculty mentor"} · {formatDateTime(record.review.reviewedAt)}</p>}{record.review?.reason && <p className="mt-2 whitespace-pre-wrap text-xs text-slate-700">Reason: {record.review.reason}</p>}{record.acknowledgement && <p className="mt-1 text-xs text-slate-500">Viewed by mentor · {formatDateTime(record.acknowledgement.seenAt)}</p>}</div>;
+  const isChangedByMentor = isAttendanceChangedByMentor(record);
+  return (
+    <div className="mt-1 text-xs">
+      {isChangedByMentor ? (
+        <p className={`font-semibold ${record.attendanceResult === "PRESENT" ? "text-emerald-700" : "text-red-700"}`}>
+          Changed by mentor ({record.attendanceResult === "PRESENT" ? "Present" : "Absent"})
+        </p>
+      ) : (
+        <p className={`font-semibold ${record.review?.status === "REJECTED" ? "text-red-700" : "text-slate-800"}`}>
+          {record.attendanceResult === "PENDING_MENTOR_REVIEW"
+            ? attendanceReviewLabel(record.review?.status)
+            : record.review?.status === "APPROVED" || record.review?.status === "REJECTED"
+            ? attendanceReviewLabel(record.review.status)
+            : "Finalized automatically"}
+        </p>
+      )}
+      {record.review?.reviewedAt && (
+        <p className="mt-0.5 text-[11px] text-slate-500">
+          {record.review.reviewerName || "Faculty mentor"} · {formatDateTime(record.review.reviewedAt)}
+        </p>
+      )}
+      {record.review?.reason && (
+        <p className="mt-1 whitespace-pre-wrap text-[11px] text-slate-700 italic">
+          Reason: {record.review.reason}
+        </p>
+      )}
+      {record.acknowledgement && (
+        <p className="mt-0.5 text-[11px] text-slate-500">
+          Viewed by mentor · {formatDateTime(record.acknowledgement.seenAt)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function AttendanceReviewPanel({ record, role, onChanged }: { record: Attendance; role: "ADMIN" | "MENTOR"; onChanged: () => void }) {

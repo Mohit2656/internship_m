@@ -10,6 +10,7 @@ import { StudentSidebar } from "@/components/StudentSidebar";
 import { AdminSidebar } from "@/components/AdminSidebar";
 import { MentorSidebar } from "@/components/MentorSidebar";
 import { SettingsDropdown } from "@/components/SettingsDropdown";
+import { LoginNotificationModal } from "@/components/LoginNotificationModal";
 import { trackRoute } from "@/lib/navigation";
 
 export function AppFrame({ children, activeSection }: { children: React.ReactNode; activeSection?: string }) {
@@ -95,5 +96,6 @@ export function AppFrame({ children, activeSection }: { children: React.ReactNod
       </nav>}
     </div></header>
     {hasSidebar ? <div className="student-app-layout"><div ref={studentSidebar}>{isStudent ? <StudentSidebar pathname={pathname} hash={hash} open={menuOpen} onNavigate={() => closeMenu()} onSignOut={signOut} /> : isAdmin ? <AdminSidebar pathname={pathname} hash={hash} activeSection={activeSection} open={menuOpen} onNavigate={() => closeMenu()} onSignOut={signOut} /> : <MentorSidebar pathname={pathname} hash={hash} open={menuOpen} onNavigate={() => closeMenu()} onSignOut={signOut} />}</div><div className="app-page-content">{children}</div></div> : <div className="app-page-content">{children}</div>}
+    <LoginNotificationModal />
   </div>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ChangeEvent, useState } from "react";
 import { AxiosError } from "axios";
 import { api, ApiError } from "@/lib/api";
@@ -101,6 +102,20 @@ export function StudentAccountsContent({ embedded = false }: { embedded?: boolea
         <button onClick={upload} disabled={!file || !!busy} className="mt-5 text-sm">
           {busy === "upload" ? "Importing…" : "Upload & Create Accounts"}
         </button>
+      </section>
+      <section className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900/60">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+          Student Credential &amp; Password Management
+        </h2>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          To reset a student&apos;s password, view attendance, or deactivate student accounts, navigate to the Student Directory.
+        </p>
+        <Link
+          href="/admin/students"
+          className="ui-button mt-4 inline-flex items-center gap-1.5 text-sm"
+        >
+          Open Student Directory →
+        </Link>
       </section>
       {error && (
         <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">

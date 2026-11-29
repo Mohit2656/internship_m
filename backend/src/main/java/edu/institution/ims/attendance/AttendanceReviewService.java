@@ -65,18 +65,22 @@ public class AttendanceReviewService {
         Instant at=clock.instant();
         AttendanceReview review=record.getReview()==null?new AttendanceReview(record):record.getReview();
         if (record.getReview()==null) record.attachReview(review);
+        AttendanceResult previousResult = record.getAttendanceResult();
+        String fromResult = previousResult == AttendanceResult.PRESENT ? "Present" : previousResult == AttendanceResult.ABSENT ? "Absent" : "Pending";
+        String toResult = request.status() == AttendanceReviewStatus.APPROVED ? "Present" : request.status() == AttendanceReviewStatus.REJECTED ? "Absent" : "Manual Review";
+        String notificationText = "attendance changed by mentor from " + fromResult + " to " + toResult;
+
         review.decide(request.status(),actor.getId(),name,at,reason);
         record.applyMentorDecision(request.status());
         reviews.saveAndFlush(review);
         attendance.saveAndFlush(record);
         jdbc.update("insert into attendance_review_audit(attendance_id,assignment_id,revision,previous_status,status,reviewer_id,reviewer_name,reviewed_at,reason) values (?,?,?,?,?,?,?,?,?)",
                 id,assignment.getId(),review.getRevision(),previous.status().name(),review.getStatus().name(),actor.getId(),name,Timestamp.from(at),reason);
-        String action=request.status()==AttendanceReviewStatus.APPROVED?"approved":request.status()==AttendanceReviewStatus.REJECTED?"rejected":"requested manual review of";
-        String message="Your faculty mentor "+action+" your attendance for "+record.getAttendanceDate()+"."
-                +(request.status()==AttendanceReviewStatus.MANUAL_REVIEW?" Contact your mentor about the requested review; original submission remains available.":"");
+
         notifications.create(studentId,"attendance-review:"+id+":"+review.getRevision(),"ATTENDANCE_"+request.status().name(),
-                request.status()==AttendanceReviewStatus.MANUAL_REVIEW?"Attendance requires manual review":"Attendance "+action,
-                message,reason,name,"/student/attendance",at);
+                notificationText,
+                notificationText,
+                reason,name,"/student/attendance",at);
         return AttendanceService.response(record);
     }
 
