@@ -12,6 +12,7 @@ export const completionLabel = (status: string) => {
   if (status === "COMPLETED") return "Completed";
   if (status === "IN_PROGRESS" || status === "ONGOING") return "Ongoing";
   if (status === "NOT_STARTED") return "Not Started";
+  if (status === "COMPLETION_PENDING") return "Completion Pending (Review Pending)";
   return status.replaceAll("_", " ");
 };
 export const completionReportFields = ["studentName", "uid", "academicSession", "companyName", "mentorName", "startDate", "endDate", "completionStatus", "completionDate", "completionReviewer"];

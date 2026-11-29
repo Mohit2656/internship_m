@@ -389,9 +389,9 @@ function StudentDashboardContent() {
           {/* Assigned Faculty Mentor (auto-populated from III Cell assignment) */}
           {!loading && (() => {
             const assignedMentorName =
-              mentorInfo?.mentorName?.trim() ||
-              mentorInfo?.internship1MentorName?.trim() ||
-              mentorInfo?.internship2MentorName?.trim() ||
+              (activeTab === 2
+                ? (mentorInfo?.internship2MentorName?.trim() || mentorInfo?.mentorName?.trim())
+                : (mentorInfo?.internship1MentorName?.trim() || mentorInfo?.mentorName?.trim())) ||
               "";
             const assignedMentorEmail = mentorInfo?.mentorEmail?.trim() || "";
             const assignedMentorPhone = mentorInfo?.mentorPhone?.trim() || "";
@@ -603,7 +603,7 @@ function StudentDashboardContent() {
                     internshipId={activeInternshipId}
                     onInternshipChange={(nextId) => {
                       if (secondDetails && nextId === secondDetails.id) setActiveTab(2);
-                      else setActiveTab(1);
+                      else if (details && nextId === details.id) setActiveTab(1);
                     }}
                   />
                   <div className="flex justify-end">

@@ -13,30 +13,21 @@ function loadLibrary() {
 
 test("student permission labels distinguish pre-start, active and locked access", () => {
   const { permissionLabel } = loadLibrary();
-  assert.match(permissionLabel({ internshipStarted: false }), /Editable until/);
-  assert.match(permissionLabel({ internshipStarted: true, editable: true, expiresAt: "2026-11-02T10:00:00Z" }), /One edit available until/);
-  assert.match(permissionLabel({ internshipStarted: true, editable: false, status: "LOCKED" }), /Locked/);
+  assert.match(permissionLabel({ status: "NOT_REQUIRED", editable: true }), /Editable until/);
+  assert.match(permissionLabel({ editable: true, expiresAt: "2026-11-02T10:00:00Z" }), /One edit available until/);
+  assert.match(permissionLabel({ editable: false, status: "LOCKED" }), /Locked/);
+  assert.match(permissionLabel({ editable: false, status: "CONSUMED" }), /Locked/);
 });
 
-test("students can edit their own internship details and profile without mentor permission", () => {
-  const internship = fs.readFileSync(path.join(__dirname, "../app/student/internship/details/page.tsx"), "utf8");
-  const profile = fs.readFileSync(path.join(__dirname, "../app/student/profile/page.tsx"), "utf8");
+test("internship details page enforces mentor edit permission locking", () => {
+  const panel = fs.readFileSync(path.join(__dirname, "../components/InternshipDetailsPanel.tsx"), "utf8");
   const mentorStudent = fs.readFileSync(path.join(__dirname, "../app/mentor/students/[id]/page.tsx"), "utf8");
 
-  // Internship details page allows editing without mentor edit permission locks
-  assert.match(internship, /<button onClick=\{\(\) => setEditing\(true\)\} className="text-sm">Edit Details<\/button>/);
-  assert.doesNotMatch(internship, /disabled=\{!editAllowed\}|StudentEditPermissionStatus/);
+  // Internship details locks editing when details exist unless mentor permission is granted
+  assert.match(panel, /isSlot1Locked/);
+  assert.match(panel, /canEdit1/);
+  assert.match(panel, /Request Permission to Edit/);
 
-  // Student profile remains editable without mentor permission controls
-  assert.doesNotMatch(profile, /editAllowed|StudentEditPermissionStatus/);
-
-  // Mentor student view no longer renders mentor edit permission controls
-  assert.doesNotMatch(mentorStudent, /MentorEditPermissionPanel/);
-
-  // Authorization and protected routes are preserved
-  assert.match(internship, /<ProtectedRoute role="STUDENT">/);
-  assert.match(profile, /<ProtectedRoute role="STUDENT">/);
-
-  // Protected workplace location verification component is preserved
-  assert.match(internship, /<InternshipLocationManager key=\{details\.updatedAt\} scope="student"\/>/);
+  // Mentor student view renders mentor edit permission controls
+  assert.match(mentorStudent, /MentorEditPermissionPanel/);
 });

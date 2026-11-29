@@ -89,7 +89,7 @@ public class DashboardReportRepository {
                     if ("ALL".equalsIgnoreCase(value)) {
                         yield null;
                     } else if ("COMPLETION_PENDING".equalsIgnoreCase(value)) {
-                        yield "i.id is not null and (i.completion_status<>'COMPLETED' and i.end_date is not null and i.end_date < :completionToday)";
+                        yield "(" + edu.institution.ims.internship.InternshipCompletionService.STATUS_SQL + ") = 'COMPLETION_PENDING'";
                     } else if ("NOT_STARTED".equalsIgnoreCase(value)) {
                         yield "( (i.id is not null and i.start_date is not null and i.start_date > :completionToday) or (i.id is null and not exists (select 1 from internship_onboarding io2 join internship_details id2 on id2.onboarding_id = io2.id where io2.student_user_id = u.id and id2.deleted_at is null)) )";
                     } else {

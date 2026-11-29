@@ -57,7 +57,7 @@ button, input { font: inherit; }
   --button-disabled: #bfdbfe;
   --button-radius: .75rem;
 }
-:is(button, .ui-button, input[type="submit"], input[type="button"], input[type="reset"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)) {
+:is(button, .ui-button, input[type="submit"], input[type="button"], input[type="reset"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.completion-stat-card):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)) {
   min-height: 2.75rem;
   padding: .625rem 1rem;
   border: 1px solid var(--button-blue);
@@ -123,8 +123,8 @@ button.text-left { text-align: left; }
   justify-content: center;
 }
 button[data-button-variant="icon"].absolute { top: 50%; right: .25rem; bottom: auto; transform: translateY(-50%); }
-:is(button, .ui-button, input[type="submit"], input[type="button"], input[type="reset"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)):enabled:hover,
-.ui-button:not([aria-disabled="true"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)):hover {
+:is(button, .ui-button, input[type="submit"], input[type="button"], input[type="reset"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.completion-stat-card):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)):enabled:hover,
+.ui-button:not([aria-disabled="true"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.completion-stat-card):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)):hover {
   background: var(--button-hover);
   border-color: var(--button-hover);
   color: white;
@@ -134,13 +134,13 @@ button[data-button-variant="icon"].absolute { top: 50%; right: .25rem; bottom: a
   border-color: var(--button-blue);
   color: var(--button-active);
 }
-:is(button, .ui-button, input[type="submit"], input[type="button"], input[type="reset"]):not(:disabled):not([aria-disabled="true"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)):active,
-button[aria-pressed="true"]:where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)) {
+:is(button, .ui-button, input[type="submit"], input[type="button"], input[type="reset"]):not(:disabled):not([aria-disabled="true"]):where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.completion-stat-card):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)):active,
+button[aria-pressed="true"]:where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.completion-stat-card):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)) {
   background: var(--button-active);
   border-color: var(--button-active);
   color: white;
 }
-button[aria-pressed="true"]:where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)) > span { color: inherit; }
+button[aria-pressed="true"]:where(:not([role="tab"]):not([role="option"]):not(.segmented-tab):not(.report-nav-item):not(.student-select-btn):not(.selection-item):not(.overview-summary-card):not(.dashboard-interactive-btn):not(.completion-stat-card):not(.student-sidebar-backdrop):not(.compact-btn):not(.dropdown-item-btn):not(.attendance-pct-btn):not(.chevron-btn):not(.plain-link-btn):not(.table-action-btn):not(.chart-btn):not(.section-chart-btn):not(.modal-close-btn):not(.modal-export-btn):not(.dashboard-chart-btn):not(.dashboard-item-btn)) > span { color: inherit; }
 
 /* Compact table actions, dropdown items, attendance percentages, and chevrons */
 .compact-btn,
@@ -252,7 +252,8 @@ html[data-theme="dark"] .chevron-btn:hover {
 
 /* Student Overview & Dashboard Interactive Cards inside III Cell Dashboard */
 .overview-summary-card,
-.dashboard-interactive-btn {
+.dashboard-interactive-btn,
+.completion-stat-card {
   min-height: unset !important;
   border-radius: 1rem !important;
   text-align: left !important;
