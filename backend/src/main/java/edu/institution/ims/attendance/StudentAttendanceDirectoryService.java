@@ -240,7 +240,6 @@ public class StudentAttendanceDirectoryService {
         long leaveDays = 0;
         long approvedHolidayDays = 0;
         long approvedExtraWorkingDays = 0;
-        Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
         LocalDate internshipEffectiveEnd = effectiveEndDate(internship);
         if (internship != null && internship.getStartDate() != null && internshipEffectiveEnd != null
                 && !today.isBefore(internship.getStartDate()) && !internshipEffectiveEnd.isBefore(internship.getStartDate())) {
