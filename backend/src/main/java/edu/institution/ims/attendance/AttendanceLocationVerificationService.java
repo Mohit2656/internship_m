@@ -25,7 +25,7 @@ public class AttendanceLocationVerificationService {
 
     public AttendanceLocationVerificationService(InternshipLocationRepository locations,
             InternshipLocationService approvals, AttendanceEvidenceRepository evidence, JdbcTemplate jdbc, Clock clock,
-            @Value("${app.attendance.max-gps-accuracy-meters:200}") BigDecimal maxAccuracy,
+            @Value("${app.attendance.max-gps-accuracy-meters:1000}") BigDecimal maxAccuracy,
             @Value("${app.attendance.max-location-age-seconds:300}") long maxAgeSeconds) {
         if (maxAccuracy.signum() <= 0 || maxAgeSeconds <= 0)
             throw new IllegalArgumentException("GPS accuracy threshold and sample age must be positive");

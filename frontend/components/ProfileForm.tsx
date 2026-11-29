@@ -305,7 +305,7 @@ export function ProfileForm({
           value={form.aadhaarNumber}
           error={errors.aadhaarNumber}
           optional={Boolean(existing?.maskedAadhaar)}
-          placeholder={existing?.maskedAadhaar ? "Leave blank to keep the saved Aadhaar number" : "12-digit Aadhaar number"}
+          placeholder={existing?.maskedAadhaar ? " " : "12-digit Aadhaar number"}
           onChange={update}
         />
       </FormSection>

@@ -8,7 +8,7 @@ import { challengeLabel, EdgeAiAnalyzer, EdgeAiFrameState, EDGE_AI_MODEL_VERSION
 import { AttendanceLocations, validSubmissionCoordinates } from "@/components/AttendanceLocations";
 import { LocationVerificationResult } from "@/components/LocationVerificationResult";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
-import { captureAttendanceLocation, accuracyDescription, usableAccuracy, type AttendanceLocationSample } from "@/lib/attendance-location";
+import { captureAttendanceLocation, accuracyDescription, displayedGpsAccuracyLimit, usableAccuracy, type AttendanceLocationSample } from "@/lib/attendance-location";
 import type { InternshipDetails } from "@/lib/internship-details";
 import { getSelectedInternship, setSelectedInternship } from "@/lib/internship-selection";
 
@@ -429,15 +429,15 @@ export function TodayAttendanceCard({
       maximumAccuracy: remoteCapture ? null : maximum!,
       onReading(sample) {
         if (request !== locationRequestRef.current) return;
-        setLocationNotice(`Best reported GPS accuracy: ${accuracyDescription(sample.accuracy)}. Waiting up to 20 seconds for a usable reading${remoteCapture ? "" : ` (required: ${maximum} m or better)`}…`);
+        setLocationNotice(`Best reported GPS accuracy: ${accuracyDescription(sample.accuracy)}. Waiting up to 20 seconds for a usable reading${remoteCapture ? "" : ` (required: ${displayedGpsAccuracyLimit(maximum!)} m or better)`}…`);
       },
       onComplete({ sample, reason }) {
         if (request !== locationRequestRef.current) return;
         setLocating(false); setSubmissionLocation(sample);
         if (reason === "CAPTURED" && sample) {
-          setLocationNotice(`Submission location captured. Reported GPS accuracy: ${accuracyDescription(sample.accuracy)}.${remoteCapture ? " Workplace geofencing is not required for remote attendance." : ` Required: ${maximum} m or better. The server determines final verification.`}`);
+          setLocationNotice(`Submission location captured. Reported GPS accuracy: ${accuracyDescription(sample.accuracy)}.${remoteCapture ? " Workplace geofencing is not required for remote attendance." : ` Required: ${displayedGpsAccuracyLimit(maximum!)} m or better. The server determines final verification.`}`);
         } else if (sample) {
-          setLocationNotice(`Reported GPS accuracy: ${accuracyDescription(sample.accuracy)}; required: ${maximum} m or better. Move outdoors or near a window, enable precise device location, and retry GPS capture. A phone with GPS may provide a better reading. Submitting this reading will require location review; attendance and liveness rules are unchanged.`);
+          setLocationNotice(`Reported GPS accuracy: ${accuracyDescription(sample.accuracy)}; required: ${displayedGpsAccuracyLimit(maximum!)} m or better. Move outdoors or near a window, enable precise device location, and retry GPS capture. A phone with GPS may provide a better reading. Submitting this reading will require location review; attendance and liveness rules are unchanged.`);
         } else {
           const detail = reason === "PERMISSION_DENIED" ? "Location permission was denied. Allow precise location in browser/device settings" : reason === "TIMEOUT" ? "Location capture timed out. Move somewhere with a clearer GPS signal" : "Your device location is unavailable. Check location services";
           setLocationNotice(`Submission location is required. ${detail}, then retry capture.`);
@@ -671,7 +671,7 @@ export function TodayAttendanceCard({
   const maxDailySubmissions = today?.maxDailySubmissions ?? 2;
   const submitted = submissionsCount >= maxDailySubmissions;
   const hasAnySubmission = todaySubmissions.length > 0;
-  const locationCaptureControl = <div className="mt-4 text-sm text-slate-600"><button data-button-variant="text" type="button" disabled={submitting || locating} onClick={includeSubmissionLocation} className="hover:underline">{locating ? "Capturing submission location..." : poorAccuracy ? "Retry GPS capture" : "Capture submission location (required)"}</button><p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${policy.maxGpsAccuracyMeters} m or better.`}</p>{locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : ""}`}>{locationNotice}</p>}</div>;
+  const locationCaptureControl = <div className="mt-4 text-sm text-slate-600"><button data-button-variant="text" type="button" disabled={submitting || locating} onClick={includeSubmissionLocation} className="hover:underline">{locating ? "Capturing submission location..." : poorAccuracy ? "Retry GPS capture" : "Capture submission location (required)"}</button><p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${displayedGpsAccuracyLimit(policy.maxGpsAccuracyMeters)} m or better.`}</p>{locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : ""}`}>{locationNotice}</p>}</div>;
   return (
     <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-7 lg:col-span-2">
       {internships.length>1&&<label className="mb-5 block text-sm font-semibold">Attendance internship<select className="input mt-2" value={internshipId??""} onChange={e=>{
@@ -1076,7 +1076,7 @@ export function TodayAttendanceCard({
                   </>
                 ) : (
                   <>
-                    <p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${policy.maxGpsAccuracyMeters} m or better.`}</p>
+                    <p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${displayedGpsAccuracyLimit(policy.maxGpsAccuracyMeters)} m or better.`}</p>
                     {locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : "font-medium text-red-700"}`}>{locationNotice}</p>}
                   </>
                 )}
