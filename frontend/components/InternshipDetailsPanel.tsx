@@ -15,6 +15,7 @@ import {
   toFormData,
 } from "@/lib/internship-details";
 import { InternshipOnboarding } from "@/lib/internship-onboarding";
+import { EditPermission, permissionLabel } from "@/lib/edit-permissions";
 import type { InternshipLocation } from "@/lib/attendance";
 import { internshipDisplayLabel } from "@/lib/internship-label";
 import {
@@ -65,6 +66,9 @@ export function InternshipDetailsPanel({
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [geofenceRadiusMeters, setGeofenceRadiusMeters] = useState<number | null>(null);
+  const [editPermission, setEditPermission] = useState<EditPermission | null>(null);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+  const [requestSuccess, setRequestSuccess] = useState("");
 
   useEffect(() => {
     const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -89,8 +93,11 @@ export function InternshipDetailsPanel({
       api.get<SecondRequest[]>("/student/second-internship-requests")
         .then((r) => r.data)
         .catch(() => []),
+      api.get<EditPermission[]>("/student/edit-permissions")
+        .then((r) => r.data.find((p) => p.scope === "INTERNSHIP_DETAILS") ?? null)
+        .catch(() => null),
     ])
-      .then(async ([wf1, wf2, allDetails, loc1, requests]) => {
+      .then(async ([wf1, wf2, allDetails, loc1, requests, editPerm]) => {
         setOnboarding1(wf1);
         setOnboarding2(wf2);
         const d1 = allDetails.find((d) => d.internshipNumber === 1) ?? null;
@@ -100,6 +107,7 @@ export function InternshipDetailsPanel({
         setLocation1(loc1);
         setGeofenceRadiusMeters(loc1?.geofenceRadiusMeters ?? null);
         setSecondRequests(requests);
+        setEditPermission(editPerm);
 
         if (d2?.id) {
           try {
@@ -113,8 +121,8 @@ export function InternshipDetailsPanel({
         }
 
         if (window.location.hash === "#edit" || params?.get("edit") === "true") {
-          if (initialTab === 1 && d1) setEditing1(true);
-          if (initialTab === 2 && d2) setEditing2(true);
+          if (initialTab === 1 && d1 && editPerm?.editable) setEditing1(true);
+          if (initialTab === 2 && d2 && editPerm?.editable) setEditing2(true);
         }
       })
       .catch(() => setError("Internship details could not be loaded."))
@@ -191,6 +199,10 @@ export function InternshipDetailsPanel({
         .get<InternshipOnboarding>("/student/internship-onboarding?internshipNumber=1")
         .then((r) => setOnboarding1(r.data))
         .catch(() => {});
+      api
+        .get<EditPermission[]>("/student/edit-permissions")
+        .then((r) => setEditPermission(r.data.find((p) => p.scope === "INTERNSHIP_DETAILS") ?? null))
+        .catch(() => {});
     } catch (cause) {
       if (axios.isAxiosError<ApiError>(cause)) {
         setError(cause.response?.data?.message ?? "Internship details could not be saved.");
@@ -220,6 +232,10 @@ export function InternshipDetailsPanel({
         .get<InternshipOnboarding>("/student/internship-onboarding?internshipNumber=2")
         .then((r) => setOnboarding2(r.data))
         .catch(() => {});
+      api
+        .get<EditPermission[]>("/student/edit-permissions")
+        .then((r) => setEditPermission(r.data.find((p) => p.scope === "INTERNSHIP_DETAILS") ?? null))
+        .catch(() => {});
     } catch (cause) {
       if (axios.isAxiosError<ApiError>(cause)) {
         setError(cause.response?.data?.message ?? "Internship 2 details could not be saved.");
@@ -229,6 +245,24 @@ export function InternshipDetailsPanel({
       }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleRequestPermission() {
+    setRequestingPermission(true);
+    setError("");
+    setRequestSuccess("");
+    try {
+      await api.post("/student/edit-permissions/request");
+      setRequestSuccess("Request sent! Your assigned faculty mentor has been notified to grant edit access.");
+    } catch (cause) {
+      if (axios.isAxiosError<ApiError>(cause)) {
+        setError(cause.response?.data?.message ?? "Could not send permission request.");
+      } else {
+        setError("Could not send permission request.");
+      }
+    } finally {
+      setRequestingPermission(false);
     }
   }
 
@@ -253,6 +287,12 @@ export function InternshipDetailsPanel({
     onboarding1?.workflowStatus === "DIARY_ISSUED" ||
     onboarding1?.workflowStatus === "INTERNSHIP_DETAILS_COMPLETE" ||
     Boolean(details1);
+
+  const isSlot1Locked = Boolean(details1);
+  const canEdit1 = !isSlot1Locked || Boolean(editPermission?.editable);
+
+  const isSlot2Locked = Boolean(details2);
+  const canEdit2 = !isSlot2Locked || Boolean(editPermission?.editable);
 
   return (
     <div>
@@ -326,7 +366,7 @@ export function InternshipDetailsPanel({
                 Return to Internship Onboarding
               </Link>
             </section>
-          ) : details1 && !editing1 ? (
+          ) : details1 && (!editing1 || !canEdit1) ? (
             <div>
               <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div>
@@ -348,6 +388,56 @@ export function InternshipDetailsPanel({
                 </span>
               </div>
 
+              {/* Edit Permission Status Banner */}
+              {isSlot1Locked && (
+                canEdit1 ? (
+                  <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                    <div>
+                      <p className="font-semibold flex items-center gap-2">
+                        <span className="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                        Edit Access Granted by Mentor
+                      </p>
+                      <p className="mt-1 text-xs text-emerald-700">
+                        {editPermission ? permissionLabel(editPermission) : "One-time edit access is active."} Once changes are saved, details will automatically be locked again.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      Active Access
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold flex items-center gap-1.5 text-amber-900">
+                          <svg className="h-4 w-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                          </svg>
+                          Internship Details Locked
+                        </p>
+                        <p className="mt-1 text-xs text-amber-800">
+                          {editPermission ? permissionLabel(editPermission) : "Details are locked. Mentor approval is required to modify saved details."}
+                        </p>
+                      </div>
+                      <button
+                        id="request-edit-permission-btn-1"
+                        type="button"
+                        onClick={handleRequestPermission}
+                        disabled={requestingPermission}
+                        className="rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-3.5 py-1.5 text-xs font-medium shadow-xs transition-colors"
+                      >
+                        {requestingPermission ? "Requesting…" : "Request Permission to Edit"}
+                      </button>
+                    </div>
+                    {requestSuccess && (
+                      <p className="mt-2.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2 font-medium">
+                        ✓ {requestSuccess}
+                      </p>
+                    )}
+                  </div>
+                )
+              )}
+
               <InternshipDetailsView details={details1} />
               <div className="mt-6">
                 <InternshipLocationManager
@@ -357,9 +447,20 @@ export function InternshipDetailsPanel({
                 />
               </div>
               <div className="mt-5 flex flex-wrap gap-3">
-                <button onClick={() => setEditing1(true)} className="ui-button text-sm">
-                  Edit Details
-                </button>
+                {canEdit1 ? (
+                  <button id="edit-details-btn-1" onClick={() => setEditing1(true)} className="ui-button text-sm">
+                    Edit Details
+                  </button>
+                ) : (
+                  <button
+                    id="edit-details-btn-1"
+                    disabled
+                    title="Internship details are locked. Request edit permission from your mentor to edit."
+                    className="ui-button text-sm opacity-60 cursor-not-allowed bg-slate-100 text-slate-500 border border-slate-300 shadow-none hover:bg-slate-100"
+                  >
+                    🔒 Details Locked
+                  </button>
+                )}
                 {showDashboardBackAction && (
                   <Link data-button-variant="outline" href="/student/dashboard" className="ui-button text-sm">
                     Back to Dashboard
@@ -391,7 +492,7 @@ export function InternshipDetailsPanel({
                 Complete your mandatory internship before requesting or setting up a second internship.
               </p>
             </div>
-          ) : details2 && !editing2 ? (
+          ) : details2 && (!editing2 || !canEdit2) ? (
             <div>
               <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div>
@@ -413,6 +514,56 @@ export function InternshipDetailsPanel({
                 </span>
               </div>
 
+              {/* Edit Permission Status Banner */}
+              {isSlot2Locked && (
+                canEdit2 ? (
+                  <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                    <div>
+                      <p className="font-semibold flex items-center gap-2">
+                        <span className="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                        Edit Access Granted by Mentor
+                      </p>
+                      <p className="mt-1 text-xs text-emerald-700">
+                        {editPermission ? permissionLabel(editPermission) : "One-time edit access is active."} Once changes are saved, details will automatically be locked again.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-emerald-100 border border-emerald-300 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      Active Access
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-900 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold flex items-center gap-1.5 text-amber-900">
+                          <svg className="h-4 w-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                          </svg>
+                          Internship 2 Details Locked
+                        </p>
+                        <p className="mt-1 text-xs text-amber-800">
+                          {editPermission ? permissionLabel(editPermission) : "Details are locked. Mentor approval is required to modify saved details."}
+                        </p>
+                      </div>
+                      <button
+                        id="request-edit-permission-btn-2"
+                        type="button"
+                        onClick={handleRequestPermission}
+                        disabled={requestingPermission}
+                        className="rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-3.5 py-1.5 text-xs font-medium shadow-xs transition-colors"
+                      >
+                        {requestingPermission ? "Requesting…" : "Request Permission to Edit"}
+                      </button>
+                    </div>
+                    {requestSuccess && (
+                      <p className="mt-2.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2 font-medium">
+                        ✓ {requestSuccess}
+                      </p>
+                    )}
+                  </div>
+                )
+              )}
+
               <InternshipDetailsView details={details2} />
               <div className="mt-6">
                 <InternshipLocationManager
@@ -422,9 +573,20 @@ export function InternshipDetailsPanel({
                 />
               </div>
               <div className="mt-5 flex flex-wrap gap-3">
-                <button onClick={() => setEditing2(true)} className="ui-button text-sm">
-                  Edit Details
-                </button>
+                {canEdit2 ? (
+                  <button id="edit-details-btn-2" onClick={() => setEditing2(true)} className="ui-button text-sm">
+                    Edit Details
+                  </button>
+                ) : (
+                  <button
+                    id="edit-details-btn-2"
+                    disabled
+                    title="Internship details are locked. Request edit permission from your mentor to edit."
+                    className="ui-button text-sm opacity-60 cursor-not-allowed bg-slate-100 text-slate-500 border border-slate-300 shadow-none hover:bg-slate-100"
+                  >
+                    🔒 Details Locked
+                  </button>
+                )}
                 {showDashboardBackAction && (
                   <Link data-button-variant="outline" href="/student/dashboard" className="ui-button text-sm">
                     Back to Dashboard
@@ -432,7 +594,7 @@ export function InternshipDetailsPanel({
                 )}
               </div>
             </div>
-          ) : editing2 && details2 ? (
+          ) : editing2 && details2 && canEdit2 ? (
             <div>
               <InternshipDetailsForm
                 key={details2.updatedAt}

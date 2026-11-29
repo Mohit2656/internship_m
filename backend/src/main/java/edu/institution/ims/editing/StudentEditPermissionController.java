@@ -17,6 +17,12 @@ public class StudentEditPermissionController {
         return service.forStudent(principal);
     }
 
+    @PostMapping("/student/edit-permissions/request")
+    public org.springframework.http.ResponseEntity<Void> requestPermission(@AuthenticationPrincipal UserPrincipal principal) {
+        service.requestPermission(principal, EditPermissionScope.INTERNSHIP_DETAILS);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/mentor/students/{studentId}/edit-permissions")
     public List<EditPermissionResponse> mentor(@PathVariable Long studentId,
             @AuthenticationPrincipal UserPrincipal principal) {

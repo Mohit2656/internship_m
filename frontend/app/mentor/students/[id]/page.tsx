@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MentorResumeReview } from "@/components/MentorResumeReview";
+import { MentorEditPermissionPanel } from "@/components/EditPermissionStatus";
 import { LastStudentUpdate } from "@/components/LastStudentUpdate";
 import { AppFrame } from "@/components/AppFrame";
 import { InternshipLocationManager } from "@/components/InternshipLocationManager";
@@ -352,6 +353,11 @@ function MentorStudentProfilePage() {
                       {downloadError && <p className="mt-2 text-sm text-red-600">{downloadError}</p>}
                     </div>
                   )}
+
+                  {/* Internship Details Edit Access Permission Management */}
+                  <div className="border-t border-slate-200 pt-6">
+                    <MentorEditPermissionPanel studentId={Number(id)} />
+                  </div>
 
                   {/* Workplace Location & Geofence Review */}
                   <div className="border-t border-slate-200 pt-6">

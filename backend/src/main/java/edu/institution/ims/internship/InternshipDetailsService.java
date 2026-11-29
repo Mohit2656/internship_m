@@ -110,6 +110,8 @@ public class InternshipDetailsService {
         WorkflowStatus status = entity.getOnboarding().getWorkflowStatus();
         if (status != WorkflowStatus.DIARY_ISSUED && status != WorkflowStatus.INTERNSHIP_DETAILS_COMPLETE)
             throw conflict("INVALID_WORKFLOW_STATE", "Internship details cannot be updated in the current workflow state");
+        edu.institution.ims.editing.StudentEditPermissionService.Authorization auth =
+                editPermissions.authorizeUpdate(principal.id(), edu.institution.ims.editing.EditPermissionScope.INTERNSHIP_DETAILS);
         validate(request);
 
         InternshipDetails before = new InternshipDetails(entity.getOnboarding());
@@ -133,6 +135,7 @@ public class InternshipDetailsService {
             entity.getOnboarding().markInternshipDetailsComplete();
         }
         details.saveAndFlush(entity);
+        editPermissions.consume(auth, response(before), response(entity));
         if (!coordinatesLocked && request.workplace() != null) locations.registerSelectedPlace(entity, request.workplace());
         if (entity.getStartDate() != null && entity.getEndDate() != null && entity.getEndDate().isAfter(entity.getStartDate())) {
             weekly.synchronize(entity);
