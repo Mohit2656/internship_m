@@ -56,8 +56,8 @@ public class AttendancePolicyService {
         boolean approvedExtraWorkday = exceptions != null && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
                 internship.getId(), today, AttendanceExceptionType.EXTRA_WORKDAY, AttendanceExceptionStatus.APPROVED);
 
-        boolean scheduledWorkingDay = isWorkingDay && !approvedHoliday;
-        boolean scheduledDayOff = !isWorkingDay || approvedHoliday;
+        boolean scheduledWorkingDay = (isWorkingDay || approvedExtraWorkday) && !approvedHoliday;
+        boolean scheduledDayOff = !scheduledWorkingDay;
 
         long activeSubmissionsToday = attendance.findAllByStudentIdAndInternshipIdAndAttendanceDateOrderByActiveSlotAscIdAsc(
                         principal.id(), internship.getId(), today).stream()

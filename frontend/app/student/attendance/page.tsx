@@ -45,10 +45,23 @@ export default function StudentAttendancePage() {
 
   // Load available internships on mount
   useEffect(() => {
+    const requestedId =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("internshipId")
+        : null;
     setActiveTab(getSelectedInternship());
     api
       .get<InternshipDetails[]>("/student/internship/all")
-      .then(({ data }) => setInternships(data))
+      .then(({ data }) => {
+        setInternships(data);
+        if (requestedId) {
+          const matched = data.find((i) => String(i.id) === requestedId);
+          if (matched && (matched.internshipNumber === 1 || matched.internshipNumber === 2)) {
+            setActiveTab(matched.internshipNumber);
+            setSelectedInternship(matched.internshipNumber);
+          }
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -119,18 +132,18 @@ export default function StudentAttendancePage() {
   }
 
   const totalRecordedDays = records.length;
-  // Attendance counts - each daily submission counts individually (up to 2 per working day)
-  const presentCount =
-    summary?.presentDays ??
-    records.filter((r) => r.attendanceResult === "PRESENT").length;
+  const presentRecordCount = records.filter((r) => r.attendanceResult === "PRESENT").length;
+  const absentRecordCount = records.filter(
+    (r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r)
+  ).length;
+  const pendingRecordCount = records.filter(
+    (r) => r.attendanceResult === "PENDING_MENTOR_REVIEW"
+  ).length;
 
-  const absentCount =
-    summary?.absentDays ??
-    records.filter((r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r)).length;
-
-  const pendingCount =
-    summary?.pendingDays ??
-    records.filter((r) => r.attendanceResult === "PENDING_MENTOR_REVIEW").length;
+  // Attendance summary counts - each daily submission counts individually (up to 2 per working day)
+  const presentCount = summary?.presentDays ?? presentRecordCount;
+  const absentCount = summary?.absentDays ?? absentRecordCount;
+  const pendingCount = summary?.pendingDays ?? pendingRecordCount;
 
   const filtered = records.filter((record) => {
     if (filter === "PRESENT" && record.attendanceResult !== "PRESENT") return false;
@@ -233,8 +246,8 @@ export default function StudentAttendancePage() {
                   <>
                     <span className="text-slate-300">•</span>
                     <span className="font-semibold text-slate-700">
-                      {summary.workingDays} {summary.workingDays === 1 ? "Working Day" : "Working Days"}
-                      {summary.percentage != null ? ` (${summary.percentage.toFixed(1)}% Present)` : ""}
+                      {summary.workingDays * 2} Expected Submissions ({summary.workingDays} {summary.workingDays === 1 ? "Working Day" : "Working Days"})
+                      {summary.percentage != null ? ` · ${summary.percentage.toFixed(1)}% Present` : ""}
                     </span>
                   </>
                 )}
@@ -304,7 +317,7 @@ export default function StudentAttendancePage() {
                       : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                   }`}
                 >
-                  Present ({presentCount})
+                  Present ({presentRecordCount})
                 </button>
                 <button
                   type="button"
@@ -316,9 +329,9 @@ export default function StudentAttendancePage() {
                       : "bg-red-50 text-red-800 hover:bg-red-100"
                   }`}
                 >
-                  Absent ({absentCount})
+                  Absent ({absentRecordCount})
                 </button>
-                {pendingCount > 0 && (
+                {pendingRecordCount > 0 && (
                   <button
                     type="button"
                     aria-pressed={filter === "PENDING"}
@@ -329,7 +342,7 @@ export default function StudentAttendancePage() {
                         : "bg-amber-50 text-amber-800 hover:bg-amber-100"
                     }`}
                   >
-                    Pending Review ({pendingCount})
+                    Pending Review ({pendingRecordCount})
                   </button>
                 )}
               </div>
@@ -376,7 +389,7 @@ export default function StudentAttendancePage() {
                   Attendance records will become available once Internship {activeTab} details are submitted and approved.
                 </p>
                 <Link
-                  href="/student/internship/details"
+                  href={`/student/internship/details${activeTab === 2 ? "?tab=2" : ""}`}
                   className="ui-button mt-4 inline-block text-xs"
                 >
                   Go to Internship Details
@@ -456,6 +469,8 @@ export default function StudentAttendancePage() {
                           <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
                             {isAutomaticAbsence(record) ? (
                               <span>Automatic — day elapsed</span>
+                            ) : record.submissionType === "AUTO_ABSENT" && record.attendanceResult === "PRESENT" ? (
+                              <span>Mentor override (no submission)</span>
                             ) : (
                               <>
                                 <span className="block font-medium text-slate-800">
@@ -469,7 +484,9 @@ export default function StudentAttendancePage() {
                           </td>
                           <td className="p-3 text-xs text-slate-600">
                             <span className="font-medium text-slate-700">
-                              {livenessLabel(record.livenessStatus)}
+                              {record.submissionType === "AUTO_ABSENT" && record.attendanceResult === "PRESENT"
+                                ? "Not applicable — mentor override"
+                                : livenessLabel(record.livenessStatus)}
                             </span>
                             {record.evidence && (
                               <div className="mt-1">

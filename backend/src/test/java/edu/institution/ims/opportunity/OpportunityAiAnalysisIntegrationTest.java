@@ -130,7 +130,7 @@ class OpportunityAiAnalysisIntegrationTest {
     private OpportunityRequest request(String description, List<String> required, List<String> preferred) {
         return new OpportunityRequest("Microsoft", "Software Engineering Intern", description, "https://www.microsoft.com", "Hyderabad",
                 OpportunityMode.HYBRID, 6, new BigDecimal("30000.00"), "INR", LocalDate.now().plusDays(30), new BigDecimal("7.50"),
-                List.of(Branch.COMPUTER_ENGINEERING), List.of(7, 8), required, preferred);
+                List.of(Branch.COMPUTER_ENGINEERING_A), List.of(7, 8), required, preferred);
     }
     private long create(OpportunityRequest request) throws Exception {
         MvcResult result = mvc.perform(post("/api/v1/admin/opportunities").cookie(adminSession).contentType(MediaType.APPLICATION_JSON)

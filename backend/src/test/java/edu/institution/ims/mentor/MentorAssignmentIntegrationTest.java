@@ -234,7 +234,7 @@ class MentorAssignmentIntegrationTest {
 
     private void completeProfile(User student, Cookie cookie) throws Exception {
         Map<String, Object> profile = new java.util.LinkedHashMap<>();
-        profile.put("studentName", "Student A"); profile.put("branch", "COMPUTER_ENGINEERING");
+        profile.put("studentName", "Student A"); profile.put("branch", "COMPUTER_ENGINEERING_A");
         profile.put("uid", "UID100"); profile.put("rollNumber", "ROLL100");
         profile.put("permanentAddress", "Private address"); profile.put("personalEmail", "personal@example.com");
         profile.put("instituteEmail", student.getEmail()); profile.put("phoneNumber", "9876543210");

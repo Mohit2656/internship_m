@@ -154,10 +154,10 @@ public class MentorAssignmentService {
         return new AssignmentStudentResponse(student.getId(),
                 profile == null ? account == null ? null : account.getStudentName() : profile.getStudentName(),
                 profile == null ? account == null ? null : account.getUid() : profile.getUid(),
-                profile == null ? null : profile.getBranch().name(),
-                profile == null ? null : profile.getBranch().getLabel(),
-                profile == null ? account == null ? null : account.getSemester() : Integer.valueOf(profile.getSemester()),
-                profile == null ? ProfileStatus.INCOMPLETE : ProfileStatus.COMPLETE,
+                profile == null || profile.getBranch() == null ? null : profile.getBranch().name(),
+                profile == null || profile.getBranch() == null ? null : profile.getBranch().getLabel(),
+                profile != null && profile.getSemester() != null ? profile.getSemester() : (account == null ? null : account.getSemester()),
+                edu.institution.ims.studentprofile.StudentProfileService.isComplete(profile) ? ProfileStatus.COMPLETE : ProfileStatus.INCOMPLETE,
                 mentorId, mentorId == null ? null : mentorNames.get(mentorId));
     }
 

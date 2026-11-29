@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { AppFrame } from "@/components/AppFrame";
 import { BackButton } from "@/components/BackButton";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { StudentUploadedDocuments } from "@/components/StudentUploadedDocuments";
 
 type DocumentTemplate = {
   path: string;
@@ -93,5 +95,7 @@ export default function StudentDocumentsPage() {
         </button>
       </section>)}
     </div>
+
+    <StudentUploadedDocuments />
   </main></AppFrame></ProtectedRoute>;
 }

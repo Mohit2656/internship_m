@@ -255,7 +255,7 @@ class CustomReportBuilderIntegrationTest {
     @Test
     @DisplayName("Nested filter groups and multiple company filtering")
     void nestedFiltersAndMultipleCompanies() throws Exception {
-        CustomReportFilterRule rule1 = new CustomReportFilterRule("branch", "IS", "COMPUTER_ENGINEERING", null, null);
+        CustomReportFilterRule rule1 = new CustomReportFilterRule("branch", "IS", "COMPUTER_ENGINEERING_A", null, null);
         CustomReportFilterRule rule2 = new CustomReportFilterRule("companyName", "IS_ANY_OF", null, null, List.of("Zoho", "Infosys", "TCS"));
         CustomReportFilterRule rule3 = new CustomReportFilterRule("annualCtc", "GREATER_THAN_OR_EQUAL", "6.0", null, null);
 
@@ -275,7 +275,7 @@ class CustomReportBuilderIntegrationTest {
                 .andReturn();
 
         CustomReportResponse resp = json.readValue(result.getResponse().getContentAsString(), CustomReportResponse.class);
-        assertThat(resp.filterSummary()).contains("Branch is \"COMPUTER_ENGINEERING\"");
+        assertThat(resp.filterSummary()).contains("Branch is \"COMPUTER_ENGINEERING_A\"");
         assertThat(resp.filterSummary()).contains("Company Name in [Zoho, Infosys, TCS]");
         assertThat(resp.filterSummary()).contains("Annual CTC (LPA) >= 6.0");
     }

@@ -107,7 +107,7 @@ class ReportFilterRegressionIntegrationTest {
     private void seed() {
         admin=user("test_report_admin@local.test",Role.ADMIN);mentorA=user("test_report_mentor_a@local.test",Role.MENTOR);mentorB=user("test_report_mentor_b@local.test",Role.MENTOR);
         mentors.saveAndFlush(new MentorProfile(mentorA,"TEST_REPORT_MENTOR_A","TEST_REPORT_MA","Computer Engineering","Professor","9876543210"));
-        mentors.saveAndFlush(new MentorProfile(mentorB,"TEST_REPORT_MENTOR_B","TEST_REPORT_MB","Civil","Professor","9876543211"));
+        mentors.saveAndFlush(new MentorProfile(mentorB,"TEST_REPORT_MENTOR_B","TEST_REPORT_MB","COMPUTER_ENGINEERING_B","Professor","9876543211"));
         jdbc.update("insert into academic_sessions(name,start_date,end_date,created_by,closed_at,closed_by) values('TEST_REPORT_SESSION_A',DATE '2025-07-01',DATE '2026-06-30',?,current_timestamp,?)",admin.getId(),admin.getId());
         jdbc.update("insert into academic_sessions(name,start_date,end_date,created_by) values('TEST_REPORT_SESSION_B',DATE '2026-07-01',DATE '2027-06-30',?)",admin.getId());
         sessionA=jdbc.queryForObject("select id from academic_sessions where name='TEST_REPORT_SESSION_A'",Long.class);sessionB=jdbc.queryForObject("select id from academic_sessions where name='TEST_REPORT_SESSION_B'",Long.class);
@@ -116,7 +116,7 @@ class ReportFilterRegressionIntegrationTest {
             Dummy d=new Dummy();d.n=n;d.semester=n%8+1;d.session=n==60?null:n%2==1?sessionA:sessionB;
             d.user=new User(String.format("test_report_student_%02d@local.test",n),passwordHash,Role.STUDENT,true);if(d.session!=null)d.user.assignAcademicSession(d.session);users.saveAndFlush(d.user);
             accounts.saveAndFlush(new StudentAccount(d.user,d.name(),d.uid(),d.semester));
-            d.profile=n<=18 && n!=2;d.branch=d.profile?(n%2==1?"COMPUTER_ENGINEERING":"CIVIL"):null;d.year=d.profile?(n%2==1?"2026-2027":"2025-2026"):null;
+            d.profile=n<=18 && n!=2;d.branch=d.profile?(n%2==1?"COMPUTER_ENGINEERING_A":"COMPUTER_ENGINEERING_B"):null;d.year=d.profile?(n%2==1?"2026-2027":"2025-2026"):null;
             if(d.profile) {
                 var p=new StudentProfile(d.user);p.apply(d.name(),Branch.valueOf(d.branch),d.uid(),"ROLL-"+n,"TEST_REPORT_ADDRESS",null,"personal"+n+"@local.test",d.user.getEmail(),"9876543210","TEST_REPORT_GUARDIAN","9876543210","9876543210","O+","TEST_REPORT_MENTOR","9876543210","TEST_REPORT_COORDINATOR","9876543210","TEST_REPORT_CDC","9876543210",d.year,d.semester);
                 p.setEncryptedAadhaar(encryption.encrypt("12345678"+String.format("%04d",n)),String.format("%04d",n));profiles.saveAndFlush(p);
@@ -380,7 +380,7 @@ class ReportFilterRegressionIntegrationTest {
     @Test void combinationsClearingSelectionAndPaginationMatchAllFilteredRowsAndExports() throws Exception {
         List<Map<String,String>> combinations=List.of(
                 Map.of("academicSessionId",sessionA.toString(),"company","alpha%_","mentorId",mentorA.getId().toString(),"completionStatus","COMPLETED","paid","PAID"),
-                Map.of("branch","CIVIL","semester","5","company","alpha%_","workflowStatus","INTERNSHIP_DETAILS_COMPLETE"),
+                Map.of("branch","COMPUTER_ENGINEERING_B","semester","5","company","alpha%_","workflowStatus","INTERNSHIP_DETAILS_COMPLETE"),
                 Map.of("profileStatus","INCOMPLETE","mentorAssignment","UNASSIGNED"),Map.of("academicSessionId",sessionB.toString(),"academicYear","2026-2027"),
                 Map.of("company","beta","internshipMode","HYBRID","fullTimeOffered","YES"),Map.of("search","NO_SUCH_STUDENT","accountActive","NO"));
         for(var filters:combinations)for(String type:List.of("ROSTER","COMPLETIONS","OVERALL","COMPANY","WORKFLOW","MONTHLY_PROGRESS","ATTENDANCE","ATTENDANCE_SUMMARY")) {

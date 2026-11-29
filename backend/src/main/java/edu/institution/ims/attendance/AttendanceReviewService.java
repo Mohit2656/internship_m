@@ -74,9 +74,12 @@ public class AttendanceReviewService {
         String action=request.status()==AttendanceReviewStatus.APPROVED?"approved":request.status()==AttendanceReviewStatus.REJECTED?"rejected":"requested manual review of";
         String message="Your faculty mentor "+action+" your attendance for "+record.getAttendanceDate()+"."
                 +(request.status()==AttendanceReviewStatus.MANUAL_REVIEW?" Contact your mentor about the requested review; original submission remains available.":"");
+        String attendanceLink = record.getInternship() != null
+                ? "/student/attendance?internshipId=" + record.getInternship().getId()
+                : "/student/attendance";
         notifications.create(studentId,"attendance-review:"+id+":"+review.getRevision(),"ATTENDANCE_"+request.status().name(),
                 request.status()==AttendanceReviewStatus.MANUAL_REVIEW?"Attendance requires manual review":"Attendance "+action,
-                message,reason,name,"/student/attendance",at);
+                message,reason,name,attendanceLink,at);
         return AttendanceService.response(record);
     }
 

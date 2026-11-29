@@ -46,9 +46,9 @@ class OpportunityMatchingReportIntegrationTest {
     @BeforeEach void setup() {
         String suffix=UUID.randomUUID().toString();
         admin=users.save(new User("matching-report-admin-"+suffix+"@example.edu",encoder.encode("Password!23"),Role.ADMIN,true));
-        student=candidate("First Student",Branch.COMPUTER_ENGINEERING,7,suffix+"a");
-        other=candidate("Other Student",Branch.CIVIL,8,suffix+"b");
-        opportunity=opportunity(null,List.of(Branch.COMPUTER_ENGINEERING));
+        student=candidate("First Student",Branch.COMPUTER_ENGINEERING_A,7,suffix+"a");
+        other=candidate("Other Student",Branch.COMPUTER_ENGINEERING_B,8,suffix+"b");
+        opportunity=opportunity(null,List.of(Branch.COMPUTER_ENGINEERING_A));
         studentSkills.addOwn(UserPrincipal.from(student),new SkillNameRequest("Java"));
         studentSkills.addOwn(UserPrincipal.from(student),new SkillNameRequest("Docker"));
         studentSkills.addOwn(UserPrincipal.from(other),new SkillNameRequest("Java"));
@@ -86,7 +86,7 @@ class OpportunityMatchingReportIntegrationTest {
     }
 
     @Test void notificationRecipientLockOrderIsIndependentOfCandidateRanking() {
-        User higherId=candidate("A Ranked Student",Branch.COMPUTER_ENGINEERING,7,UUID.randomUUID().toString());
+        User higherId=candidate("A Ranked Student",Branch.COMPUTER_ENGINEERING_A,7,UUID.randomUUID().toString());
         studentSkills.addOwn(UserPrincipal.from(higherId),new SkillNameRequest("Java"));
         studentSkills.addOwn(UserPrincipal.from(higherId),new SkillNameRequest("Docker"));
         parsedResume(higherId);
@@ -236,14 +236,14 @@ class OpportunityMatchingReportIntegrationTest {
     }
 
     @Test void aliasesRankExactlyMissingResumeIsUnavailableAndAdminNotifyIsDeduplicated() throws Exception {
-        User alias=candidate("Alias Student",Branch.COMPUTER_ENGINEERING,7,UUID.randomUUID().toString());
+        User alias=candidate("Alias Student",Branch.COMPUTER_ENGINEERING_A,7,UUID.randomUUID().toString());
         studentSkills.addOwn(UserPrincipal.from(alias),new SkillNameRequest("JS")); parsedResume(alias);
         opportunitySkills.deleteAllByOpportunityId(opportunity.getId()); opportunitySkills.flush();
         opportunitySkills.saveAndFlush(new OpportunitySkill(opportunity,new NormalizedSkill("JavaScript","javascript"),OpportunitySkillType.REQUIRED));
         var report=matching.rerun(opportunity.getId()).report();
         var aliasResult=report.candidates().stream().filter(c->c.studentId().equals(alias.getId())).findFirst().orElseThrow();
         assertThat(aliasResult.skillsAvailable()).isTrue(); assertThat(aliasResult.matchScore()).isEqualTo(100);
-        User unavailable=candidate("No Resume",Branch.COMPUTER_ENGINEERING,7,UUID.randomUUID().toString());
+        User unavailable=candidate("No Resume",Branch.COMPUTER_ENGINEERING_A,7,UUID.randomUUID().toString());
         studentSkills.addOwn(UserPrincipal.from(unavailable),new SkillNameRequest("JavaScript"));
         var unavailableResult=matching.rerun(opportunity.getId()).report().candidates().stream().filter(c->c.studentId().equals(unavailable.getId())).findFirst().orElseThrow();
         assertThat(unavailableResult.skillsAvailable()).isFalse(); assertThat(unavailableResult.strongMatch()).isFalse();

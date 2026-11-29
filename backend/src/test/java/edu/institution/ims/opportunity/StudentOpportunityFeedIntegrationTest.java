@@ -79,7 +79,7 @@ class StudentOpportunityFeedIntegrationTest {
 
         mvc.perform(get("/api/v1/student/opportunities/{id}", opportunity.getId()).cookie(studentSession))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.companyName").value("Microsoft"))
-                .andExpect(jsonPath("$.eligibleBranches[0]").value("COMPUTER_ENGINEERING"))
+                .andExpect(jsonPath("$.eligibleBranches[0]").value("COMPUTER_ENGINEERING_A"))
                 .andExpect(jsonPath("$.eligibleSemesters[0]").value(7)).andExpect(jsonPath("$.eligibleSemesters[1]").value(8))
                 .andExpect(jsonPath("$.requiredSkills[0]").value("Java"))
                 .andExpect(jsonPath("$.requiredSkills[1]").value("Spring Boot"))
@@ -122,7 +122,7 @@ class StudentOpportunityFeedIntegrationTest {
     private OpportunityRequest request(String title, LocalDate deadline) {
         return new OpportunityRequest("Microsoft", title, "Backend and cloud engineering internship.", "https://www.microsoft.com",
                 "Hyderabad", OpportunityMode.HYBRID, 6, new BigDecimal("30000.00"), "INR", deadline,
-                new BigDecimal("7.50"), List.of(Branch.COMPUTER_ENGINEERING, Branch.INFORMATION_TECHNOLOGY),
+                new BigDecimal("7.50"), List.of(Branch.COMPUTER_ENGINEERING_A, Branch.COMPUTER_ENGINEERING_B),
                 List.of(7, 8), List.of(), List.of());
     }
 

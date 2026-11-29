@@ -206,10 +206,14 @@ public class OpportunityMatchService {
         criteria.add(new StudentOpportunityMatchResponse.Criterion("SEMESTER", semesterStatus,
                 opportunity.getEligibleSemesters().isEmpty() ? "Any semester" : opportunity.getEligibleSemesters().stream().sorted().toList().toString(),
                 student == null ? null : String.valueOf(student.getSemester()), criterionMessage(semesterStatus)));
-        String cgpaStatus = opportunity.getMinimumCgpa() == null ? "NOT_APPLICABLE" : "UNKNOWN";
+        String cgpaStatus = opportunity.getMinimumCgpa() == null ? "NOT_APPLICABLE"
+                : student == null || student.getCurrentCgpa() == null ? "UNKNOWN"
+                : student.getCurrentCgpa().compareTo(opportunity.getMinimumCgpa()) >= 0 ? "PASS" : "FAIL";
         criteria.add(new StudentOpportunityMatchResponse.Criterion("CGPA", cgpaStatus,
-                opportunity.getMinimumCgpa() == null ? "No minimum CGPA" : "Minimum " + opportunity.getMinimumCgpa(), null,
-                opportunity.getMinimumCgpa() == null ? "No CGPA restriction" : "CGPA is not available in the authoritative student profile"));
+                opportunity.getMinimumCgpa() == null ? "No minimum CGPA" : "Minimum " + opportunity.getMinimumCgpa(),
+                student == null || student.getCurrentCgpa() == null ? null : student.getCurrentCgpa().toPlainString(),
+                opportunity.getMinimumCgpa() == null ? "No CGPA restriction"
+                        : cgpaStatus.equals("UNKNOWN") ? "CGPA is not available in the authoritative student profile" : criterionMessage(cgpaStatus)));
         String overall = criteria.stream().anyMatch(c -> c.status().equals("FAIL")) ? "INELIGIBLE"
                 : criteria.stream().anyMatch(c -> c.status().equals("UNKNOWN")) ? "UNKNOWN" : "ELIGIBLE";
         return new StudentOpportunityMatchResponse.Eligibility(overall, List.copyOf(criteria));

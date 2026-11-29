@@ -6,18 +6,14 @@ import { WorkflowBadge } from "@/components/WorkflowBadge";
 import { api } from "@/lib/api";
 import { InternshipDetails } from "@/lib/internship-details";
 import { InternshipOnboarding } from "@/lib/internship-onboarding";
-import { getSelectedInternship, setSelectedInternship } from "@/lib/internship-selection";
+import { getSelectedInternship, setSelectedInternship, getInstitutionalToday } from "@/lib/internship-selection";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { internshipDisplayLabel } from "@/lib/internship-label";
 
 type StudentProfile = {
   id: number;
-  studentName: string;
-  collegeUid: string;
-  department: string;
-  academicYear: string;
-  phone: string;
-  address: string;
+  studentName: string | null;
+  profileStatus?: "INCOMPLETE" | "COMPLETE";
 };
 
 type SecondInternshipRequest = {
@@ -160,7 +156,7 @@ export function InternshipSlotsSection({
 
   const latestSecondRequest = secondRequests[0] ?? null;
   const hasApprovedSecondInternship = latestSecondRequest?.status === "APPROVED";
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getInstitutionalToday();
   const isInternshipStarted = Boolean(details && details.startDate && details.startDate <= todayStr);
 
   useEffect(() => {
@@ -251,11 +247,11 @@ export function InternshipSlotsSection({
               {!loading && onboarding && <WorkflowBadge status={onboarding.workflowStatus} />}
             </div>
 
-            {!loading && !profile ? (
+            {!loading && (!profile || profile.profileStatus === "INCOMPLETE") ? (
               <div className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
                 <p className="font-semibold">Profile required</p>
                 <p className="mt-1 text-slate-600">Complete your student profile before registering an internship.</p>
-                <Link href="/student/profile" className="ui-button mt-4 inline-block text-sm">
+                <Link href="/student/settings?tab=profile&edit=true&panel=personal" className="ui-button mt-4 inline-block text-sm">
                   Complete Profile
                 </Link>
               </div>

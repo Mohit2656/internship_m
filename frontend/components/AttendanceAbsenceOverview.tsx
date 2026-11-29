@@ -112,8 +112,10 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
 
     {error ? <p role="alert" className="mt-4 text-red-700">{error}</p> : !history ? <p role="status" className="mt-4 text-slate-500">Loading attendance history...</p> : <>
       <p className="mt-3 font-semibold text-slate-900">
-        {(history.totals.submittedDays ?? history.totals.presentDays) === 1 ? "1 Submitted Day" : `${history.totals.submittedDays ?? history.totals.presentDays} Submitted Days`} · {history.totals.presentDays} Present{history.totals.absentDays > 0 ? ` · ${history.totals.absentDays} Absent` : ""}
-        {history.totals.workingDays != null && history.totals.workingDays > 0 ? ` · ${history.totals.workingDays} Scheduled Working Days` : ""}
+        {history.totals.presentDays} present{history.totals.absentDays > 0 ? ` · ${history.totals.absentDays} absent` : ""}
+        {(history.totals.pendingDays ?? 0) > 0 ? ` · ${history.totals.pendingDays} pending review` : ""}
+        {history.totals.workingDays != null && history.totals.workingDays > 0 ? ` · ${history.totals.workingDays * 2} expected submissions (${history.totals.workingDays} working days)` : ""}
+        {history.totals.percentage != null ? ` (${history.totals.percentage.toFixed(1)}%)` : ""}
         {history.totals.approvedHolidayDays != null && history.totals.approvedHolidayDays > 0 ? ` · ${history.totals.approvedHolidayDays} Approved Holidays` : ""}
         {history.totals.approvedExtraWorkingDays != null && history.totals.approvedExtraWorkingDays > 0 ? ` · ${history.totals.approvedExtraWorkingDays} Extra Workdays` : ""}
       </p>

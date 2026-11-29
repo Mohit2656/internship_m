@@ -57,7 +57,7 @@ class OpportunityManagementIntegrationTest {
                 .andExpect(jsonPath("$.companyName").value("Microsoft"));
 
         OpportunityRequest edited = request("Platform Engineering Intern", "Backend and cloud engineering internship.", OpportunityMode.HYBRID,
-                List.of("Java", "PostgreSQL"), List.of("Docker"), List.of(Branch.COMPUTER_ENGINEERING), List.of(8));
+                List.of("Java", "PostgreSQL"), List.of("Docker"), List.of(Branch.COMPUTER_ENGINEERING_A), List.of(8));
         mvc.perform(put("/api/v1/admin/opportunities/{id}", id).cookie(adminSession).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(edited))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Platform Engineering Intern"))
@@ -109,7 +109,7 @@ class OpportunityManagementIntegrationTest {
         createExpectingBadRequest(duplicateSkills, "DUPLICATE_OPPORTUNITY_SKILL");
 
         OpportunityRequest duplicateEligibility = request("Intern", "Description", OpportunityMode.REMOTE, List.of(), List.of(),
-                List.of(Branch.COMPUTER_ENGINEERING, Branch.COMPUTER_ENGINEERING), List.of(7, 7));
+                List.of(Branch.COMPUTER_ENGINEERING_A, Branch.COMPUTER_ENGINEERING_A), List.of(7, 7));
         mvc.perform(post("/api/v1/admin/opportunities").cookie(adminSession).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(duplicateEligibility))).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.eligibleBranches.length()").value(1)).andExpect(jsonPath("$.eligibleSemesters.length()").value(1));
@@ -155,7 +155,7 @@ class OpportunityManagementIntegrationTest {
     private OpportunityRequest validRequest() {
         return request("Software Engineering Intern", "Backend and cloud engineering internship.", OpportunityMode.HYBRID,
                 List.of("Java", "Spring Boot", "PostgreSQL"), List.of("Docker", "AWS"),
-                List.of(Branch.COMPUTER_ENGINEERING, Branch.INFORMATION_TECHNOLOGY), List.of(7, 8));
+                List.of(Branch.COMPUTER_ENGINEERING_A, Branch.COMPUTER_ENGINEERING_B), List.of(7, 8));
     }
     private OpportunityRequest request(String title, String description, OpportunityMode mode, List<String> required,
             List<String> preferred, List<Branch> branches, List<Integer> semesters) {

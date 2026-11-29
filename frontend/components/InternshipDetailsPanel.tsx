@@ -112,10 +112,9 @@ export function InternshipDetailsPanel({
           }
         }
 
-        if (window.location.hash === "#edit") {
-          const currentTab = getSelectedInternship();
-          if (currentTab === 1 && d1) setEditing1(true);
-          if (currentTab === 2 && d2) setEditing2(true);
+        if (window.location.hash === "#edit" || params?.get("edit") === "true") {
+          if (initialTab === 1 && d1) setEditing1(true);
+          if (initialTab === 2 && d2) setEditing2(true);
         }
       })
       .catch(() => setError("Internship details could not be loaded."))
@@ -164,7 +163,7 @@ export function InternshipDetailsPanel({
       endDate: data.endDate || null,
       totalWeeks: data.totalWeeks ? Number(data.totalWeeks) : null,
       internshipMode: data.internshipMode || null,
-      stipendPerMonth: data.stipendPerMonth !== "" ? Number(data.stipendPerMonth) : null,
+      stipendPerMonth: String(data.stipendPerMonth ?? "").trim() !== "" ? Number(data.stipendPerMonth) : null,
       fullTimeEmploymentOffered:
         data.fullTimeEmploymentOffered === "true"
           ? true
@@ -375,7 +374,8 @@ export function InternshipDetailsPanel({
                 initial={details1 ? toFormData(details1) : emptyInternshipDetails}
                 saving={saving}
                 fieldErrors={fieldErrors}
-                geofenceRadiusMeters={geofenceRadiusMeters}
+                geofenceRadiusMeters={location1?.geofenceRadiusMeters ?? geofenceRadiusMeters}
+                workplaceCoordinatesLocked={Boolean(location1?.coordinatesLocked)}
                 onSubmit={submitSlot1}
                 onCancel={details1 ? () => setEditing1(false) : undefined}
               />
@@ -439,7 +439,8 @@ export function InternshipDetailsPanel({
                 initial={toFormData(details2)}
                 saving={saving}
                 fieldErrors={fieldErrors}
-                geofenceRadiusMeters={geofenceRadiusMeters}
+                geofenceRadiusMeters={location2?.geofenceRadiusMeters ?? null}
+                workplaceCoordinatesLocked={Boolean(location2?.coordinatesLocked)}
                 onSubmit={submitSlot2}
                 onCancel={() => setEditing2(false)}
               />
@@ -474,7 +475,7 @@ export function InternshipDetailsPanel({
                     initial={emptyInternshipDetails}
                     saving={saving}
                     fieldErrors={fieldErrors}
-                    geofenceRadiusMeters={geofenceRadiusMeters}
+                    geofenceRadiusMeters={location2?.geofenceRadiusMeters ?? null}
                     onSubmit={submitSlot2}
                   />
                 </div>
@@ -511,7 +512,7 @@ export function InternshipDetailsPanel({
                   onClick={raiseSecondRequest}
                   className="ui-button text-sm"
                 >
-                  {requestingSlot2 ? "Submitting Request…" : "Internship Secured"}
+                  {requestingSlot2 ? "Submitting Request…" : "Apply for Second Internship"}
                 </button>
               </div>
             </div>

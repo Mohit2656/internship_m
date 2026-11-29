@@ -399,7 +399,7 @@ public class StudentChangeNotificationIntegrationTest {
     private Map<String, Object> profile(String suffix, String uid, String instituteEmail) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("studentName", "Student " + suffix);
-        p.put("branch", "COMPUTER_ENGINEERING");
+        p.put("branch", "COMPUTER_ENGINEERING_A");
         p.put("uid", uid);
         p.put("rollNumber", "ROLL-" + suffix);
         p.put("permanentAddress", "Permanent address " + suffix);
