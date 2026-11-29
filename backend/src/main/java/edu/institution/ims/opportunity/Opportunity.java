@@ -30,6 +30,7 @@ public class Opportunity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "created_by", nullable = false) private User createdBy;
     @Column(name = "published_at") private Instant publishedAt;
     @Column(name = "closed_at") private Instant closedAt;
+    @Column(name = "academic_session_id") private Long academicSessionId;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
 
@@ -47,8 +48,16 @@ public class Opportunity {
     protected Opportunity() {}
 
     Opportunity(User creator, OpportunityRequest request) {
-        createdBy = creator; status = OpportunityStatus.DRAFT;
-        createdAt = databaseTime(); updatedAt = createdAt; apply(request);
+        this(creator, request, null);
+    }
+
+    Opportunity(User creator, OpportunityRequest request, Long academicSessionId) {
+        this.createdBy = creator;
+        this.status = OpportunityStatus.DRAFT;
+        this.academicSessionId = academicSessionId;
+        this.createdAt = databaseTime();
+        this.updatedAt = createdAt;
+        apply(request);
     }
 
     void apply(OpportunityRequest request) {
@@ -87,6 +96,8 @@ public class Opportunity {
     public Instant getClosedAt() { return closedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Long getAcademicSessionId() { return academicSessionId; }
+    public void setAcademicSessionId(Long academicSessionId) { this.academicSessionId = academicSessionId; }
     public Set<Branch> getEligibleBranches() { return Set.copyOf(eligibleBranches); }
     public Set<Integer> getEligibleSemesters() { return Set.copyOf(eligibleSemesters); }
 }

@@ -10,6 +10,7 @@ import { LocationVerificationResult } from "@/components/LocationVerificationRes
 import { AttendanceReviewPanel } from "@/components/AttendanceReviewPanel";
 import { internshipDisplayLabel } from "@/lib/internship-label";
 import { formatNumericUid } from "@/lib/uid-formatter";
+import { useAcademicSessions } from "@/lib/academic-sessions";
 
 export type AttendanceTotals = {
   submittedDays?: number;
@@ -97,11 +98,10 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedInternshipId(internship.id)}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-                active
-                  ? "border border-blue-300 bg-blue-50 text-blue-900 shadow-sm"
-                  : "border border-transparent bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900"
-              }`}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${active
+                ? "border border-blue-300 bg-blue-50 text-blue-900 shadow-sm"
+                : "border border-transparent bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900"
+                }`}
             >
               Internship {internship.internshipNumber}{internship.companyName ? ` — ${internship.companyName}` : ""}
             </button>
@@ -125,25 +125,53 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
   </section>;
 }
 
-export function AttendanceAbsenceOverview({ role }: { role: "ADMIN" | "MENTOR" }) {
+export function AttendanceAbsenceOverview({ role, sessionId }: { role: "ADMIN" | "MENTOR"; sessionId?: number | null }) {
   const [rows, setRows] = useState<StudentAttendanceSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "SECURED" | "NOT_SECURED">("ALL");
+  const [uidSortOrder, setUidSortOrder] = useState<"ASC" | "DESC">("ASC");
   const [selected, setSelected] = useState<StudentAttendanceSummary | null>(null);
   const [revision, setRevision] = useState(0);
+  const session = useAcademicSessions();
   useEffect(() => {
     const abort = new AbortController();
     setError("");
-    api.get<StudentAttendanceSummary[]>(`/${role.toLowerCase()}/attendance/students`, { signal: abort.signal })
+    const params = sessionId ? { sessionId, academicSessionId: sessionId } : undefined;
+    api.get<StudentAttendanceSummary[]>(`/${role.toLowerCase()}/attendance/students`, { params, signal: abort.signal })
       .then(({ data }) => { if (!abort.signal.aborted) setRows(data); })
       .catch(() => { if (!abort.signal.aborted) setError("Student attendance summaries could not be loaded."); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [role, revision]);
+  }, [role, revision, sessionId]);
+
   const query = search.trim().toLowerCase();
-  const sorted = [...rows].sort((a, b) => a.studentUserId - b.studentUserId);
-  const filtered = sorted.filter(row => `${row.studentName ?? ""} ${row.uid ?? ""}`.toLowerCase().includes(query));
+
+  const filtered = rows.filter(row => {
+    const isSecured = row.workflowStatus !== "NOT_SECURED" && row.internshipId !== null;
+    if (statusFilter === "SECURED" && !isSecured) return false;
+    if (statusFilter === "NOT_SECURED" && isSecured) return false;
+
+    if (query) {
+      const text = `${row.studentName ?? ""} ${row.uid ?? ""} ${row.company ?? ""} ${row.facultyMentor ?? ""}`.toLowerCase();
+      if (!text.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const sortedAndFiltered = [...filtered].sort((a, b) => {
+    const uidA = (a.uid || "").trim();
+    const uidB = (b.uid || "").trim();
+    const comparison = uidA.localeCompare(uidB, undefined, { numeric: true, sensitivity: "base" });
+    if (comparison !== 0) {
+      return uidSortOrder === "ASC" ? comparison : -comparison;
+    }
+    const nameComp = (a.studentName || "").localeCompare(b.studentName || "");
+    if (nameComp !== 0) return nameComp;
+    return (a.internshipNumber ?? 0) - (b.internshipNumber ?? 0);
+  });
+
   const dualInternshipStudents = new Set(rows.filter(row => row.internshipNumber === 2).map(row => row.studentUserId));
   const headers = role === "MENTOR"
     ? ["", "UID", "Student Name", "Branch", "Company", "Attendance"]
@@ -151,29 +179,100 @@ export function AttendanceAbsenceOverview({ role }: { role: "ADMIN" | "MENTOR" }
   return <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
     <h2 className="text-xl font-bold text-slate-950 dark:text-slate-100">{role === "MENTOR" ? "Assigned Students" : "Student Attendance"}</h2>
     <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Click the chevron next to a student to expand or collapse attendance history. Attendance displays submitted and present days on applicable working days.</p>
-    <label className="mt-4 block text-sm font-semibold text-slate-900 dark:text-slate-200">Search by name or enrollment number<input value={search} onChange={event => setSearch(event.target.value)} className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-normal text-slate-900 sm:max-w-md dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" /></label>
+    
+    {/* Search & Filters Toolbar */}
+    <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+      <div className="lg:col-span-2">
+        <label htmlFor="attendance-search" className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
+          Search
+        </label>
+        <input
+          id="attendance-search"
+          type="search"
+          placeholder="Search name, UID, company…"
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="attendance-status-filter" className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
+          Internship Status
+        </label>
+        <select
+          id="attendance-status-filter"
+          aria-label="Internship Status"
+          value={statusFilter}
+          onChange={event => setStatusFilter(event.target.value as "ALL" | "SECURED" | "NOT_SECURED")}
+          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        >
+          <option value="ALL">All</option>
+          <option value="SECURED">Secured</option>
+          <option value="NOT_SECURED">Not Secured</option>
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor="attendance-uid-sort" className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
+          UID Sorting
+        </label>
+        <select
+          id="attendance-uid-sort"
+          aria-label="UID Sorting"
+          value={uidSortOrder}
+          onChange={event => setUidSortOrder(event.target.value as "ASC" | "DESC")}
+          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        >
+          <option value="ASC">Ascending</option>
+          <option value="DESC">Descending</option>
+        </select>
+      </div>
+    </div>
+
+    <div className="mt-3 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+      <span>{sortedAndFiltered.length} student record{sortedAndFiltered.length === 1 ? "" : "s"} shown</span>
+      {(search || statusFilter !== "ALL" || uidSortOrder !== "ASC") && (
+        <button
+          type="button"
+          onClick={() => {
+            setSearch("");
+            setStatusFilter("ALL");
+            setUidSortOrder("ASC");
+          }}
+          className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+        >
+          Reset filters
+        </button>
+      )}
+    </div>
+
     {error && <p role="alert" className="mt-4 text-red-700 dark:text-red-400">{error}</p>}
     {loading ? <p role="status" className="mt-4 text-slate-500 dark:text-slate-400">Loading students...</p> : (!error || rows.length > 0) && <div className="mt-4 w-full overflow-x-auto min-h-[300px]"><table className="w-full min-w-[760px] text-left text-sm text-slate-900 dark:text-slate-100"><thead><tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:text-slate-400">{headers.map((label, idx) => <th key={label || `col-${idx}`} className={`break-words p-3 ${idx === 0 ? "w-10 text-center" : ""}`}>{label}</th>)}</tr></thead>
-      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{filtered.map(row => {
-        const expanded = selected?.studentUserId === row.studentUserId && selected?.internshipId === row.internshipId;
+      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{sortedAndFiltered.map(row => {
+        const isNotSecured = row.workflowStatus === "NOT_SECURED" || !row.internshipId;
+        const expanded = !isNotSecured && selected?.studentUserId === row.studentUserId && selected?.internshipId === row.internshipId;
         const historyId = `attendance-history-${role.toLowerCase()}-${row.studentUserId}-${row.internshipId ?? "none"}`;
         const displayUid = formatNumericUid(row.uid);
         const displayMentor = row.facultyMentor && row.facultyMentor.trim() ? row.facultyMentor.trim() : "Not assigned";
-        const pct = row.attendance?.percentage;
 
         return <Fragment key={`${row.studentUserId}-${row.internshipId ?? "none"}`}>
           <tr className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/50 align-middle">
             <td className="p-3 text-center w-10">
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-controls={historyId}
-                aria-label={`${expanded ? "Collapse" : "Expand"} attendance history for ${row.studentName?.trim() || displayUid || "Student"}`}
-                className="chevron-btn"
-                onClick={() => setSelected(current => current?.studentUserId === row.studentUserId && current?.internshipId === row.internshipId ? null : row)}
-              >
-                <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
-              </button>
+              {isNotSecured ? (
+                <span className="text-slate-300 dark:text-slate-600 select-none">—</span>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={historyId}
+                  aria-label={`${expanded ? "Collapse" : "Expand"} attendance history for ${row.studentName?.trim() || displayUid || "Student"}`}
+                  className="chevron-btn"
+                  onClick={() => setSelected(current => current?.studentUserId === row.studentUserId && current?.internshipId === row.internshipId ? null : row)}
+                >
+                  <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+                </button>
+              )}
             </td>
             <td className="break-words p-3 font-medium text-slate-900 dark:text-slate-200">{displayUid}</td>
             <td className="break-words p-3 font-semibold">
@@ -189,9 +288,15 @@ export function AttendanceAbsenceOverview({ role }: { role: "ADMIN" | "MENTOR" }
               <>
                 <td className="break-words p-3 text-slate-600 dark:text-slate-400">{row.company || "—"}</td>
                 <td className="p-3 whitespace-nowrap">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {formatAttendanceDays(row.attendance)}
-                  </span>
+                  {isNotSecured ? (
+                    <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-400">
+                      Not Secured
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {formatAttendanceDays(row.attendance)}
+                    </span>
+                  )}
                 </td>
               </>
             ) : (
@@ -199,12 +304,20 @@ export function AttendanceAbsenceOverview({ role }: { role: "ADMIN" | "MENTOR" }
                 <td className="break-words p-3 text-slate-700 dark:text-slate-300">{displayMentor}</td>
                 <td className="break-words p-3 text-slate-600 dark:text-slate-400">{row.company || "—"}</td>
                 <td className="p-3 whitespace-nowrap">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {formatAttendanceDays(row.attendance)}
-                  </span>
+                  {isNotSecured ? (
+                    <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-400">
+                      Not Secured
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {formatAttendanceDays(row.attendance)}
+                    </span>
+                  )}
                 </td>
                 <td className="p-3 text-xs align-middle">
-                  {row.reviewSummary ? (
+                  {isNotSecured ? (
+                    <span className="text-slate-400 dark:text-slate-500">—</span>
+                  ) : row.reviewSummary ? (
                     <div className="space-y-1">
                       <div className="font-medium">
                         {row.reviewSummary.pending > 0 ? (
@@ -268,6 +381,6 @@ export function AttendanceAbsenceOverview({ role }: { role: "ADMIN" | "MENTOR" }
           {expanded && <tr><td colSpan={role === "MENTOR" ? 6 : 9} className="max-w-0 px-3 pb-5"><StudentAttendanceHistory key={`${row.studentUserId}-${row.internshipId}`} id={historyId} role={role} studentId={row.studentUserId} initialInternshipId={row.internshipId} name={row.studentName || displayUid} onBack={() => setSelected(null)} onChanged={() => setRevision(value => value + 1)} /></td></tr>}
         </Fragment>;
       })}</tbody>
-    </table>{!filtered.length && <p className="p-3 text-slate-500 dark:text-slate-400">No matching students.</p>}</div>}
+    </table>{!sortedAndFiltered.length && <p className="p-3 text-slate-500 dark:text-slate-400">No matching students.</p>}</div>}
   </section>;
 }

@@ -29,6 +29,7 @@ class DashboardIntegrationTest {
     Cookie adminCookie; Cookie studentCookie;
 
     @BeforeEach void setUp() throws Exception {
+        jdbc.update("delete from attendance_records");
         details.deleteAll(); documents.deleteAll(); onboardings.deleteAll(); profiles.deleteAll(); accounts.deleteAll(); users.deleteAll();
         String sessionName="DASHBOARD-"+UUID.randomUUID();
         jdbc.update("insert into academic_sessions(name,start_date,end_date) values(?,DATE '2026-07-01',DATE '2027-06-30')",sessionName);
@@ -78,6 +79,63 @@ class DashboardIntegrationTest {
         studentCookie = student("student@example.edu", "Student");
         mvc.perform(get("/api/v1/admin/dashboard/summary").cookie(studentCookie)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/dashboard/summary")).andExpect(status().isUnauthorized());
+    }
+
+    @Test void dashboardHandlesNullFieldsAndIncompleteDraftInternshipRecordsGracefully() throws Exception {
+        Cookie student = student("draft@example.edu", "Draft");
+        completeProfile(student, "Draft");
+        secure(student, "SELF");
+        completeDocuments(student);
+        confirmDiary(student);
+
+        // Directly insert internship details with null internship_mode, null full_time_employment, null stipend to simulate partial/incomplete state
+        Long onboardingId = jdbc.queryForObject("select id from internship_onboarding where student_user_id = (select id from users where email = 'draft@example.edu')", Long.class);
+        jdbc.update("insert into internship_details(onboarding_id, company_name, company_type, other_company_type, internship_mode, stipend_per_month, full_time_employment_offered, created_at, updated_at, completion_status, working_days_per_week, working_days) " +
+                "values (?, 'Draft Corp', 'OTHER', 'Research Lab', null, null, null, now(), now(), 'IN_PROGRESS', 5, 'MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY')", onboardingId);
+
+        mvc.perform(get("/api/v1/admin/dashboard/summary").param("sessionId", String.valueOf(sessionId)).cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.students.total").value(1))
+                .andExpect(jsonPath("$.topCompanies[0].companyName").value("Draft Corp"));
+    }
+
+    @Test void compensationStatsAndStudentEndpointsFunctionCorrectly() throws Exception {
+        Cookie student1 = student("stipend1@example.edu", "Stipend1");
+        completeProfile(student1, "S1");
+        secure(student1, "SELF");
+        completeDocuments(student1);
+        confirmDiary(student1);
+        createDetails(student1, "Alpha Tech", "IT", "OFFICE_REPORTING", 25000, true);
+
+        Cookie student2 = student("stipend2@example.edu", "Stipend2");
+        completeProfile(student2, "S2");
+        secure(student2, "CDC");
+        completeDocuments(student2);
+        confirmDiary(student2);
+        createDetails(student2, "Beta Corp", "CORE", "HYBRID", 10000, false);
+
+        // Update student1 internship details to have ppo_package
+        jdbc.update("update internship_details set ppo_package = 1500000.00 where company_name = 'Alpha Tech'");
+
+        mvc.perform(get("/api/v1/admin/dashboard/compensation-stats").param("sessionId", String.valueOf(sessionId)).cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalStipend").value(35000.0))
+                .andExpect(jsonPath("$.highestStipend").value(25000.0))
+                .andExpect(jsonPath("$.lowestStipend").value(10000.0))
+                .andExpect(jsonPath("$.ppoStudentsCount").value(1))
+                .andExpect(jsonPath("$.totalPpoPackage").value(1500000.0))
+                .andExpect(jsonPath("$.highestPpoPackage").value(1500000.0))
+                .andExpect(jsonPath("$.lowestPpoPackage").value(1500000.0))
+                .andExpect(jsonPath("$.averagePpoPackage").value(1500000.0))
+                .andExpect(jsonPath("$.chartDistributions.totalStipend").isArray());
+
+        mvc.perform(get("/api/v1/admin/dashboard/compensation-students").param("sessionId", String.valueOf(sessionId)).param("metric", "TOTAL_STIPEND").cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].companyName").value("Alpha Tech"))
+                .andExpect(jsonPath("$[0].stipendAmount").value(25000.0))
+                .andExpect(jsonPath("$[0].facultyMentor").value("Faculty Mentor"))
+                .andExpect(jsonPath("$[1].companyName").value("Beta Corp"))
+                .andExpect(jsonPath("$[1].stipendAmount").value(10000.0));
     }
 
     private Cookie student(String email, String ignored) throws Exception { User user = users.save(new User(email, encoder.encode("StudentPassword!23"), Role.STUDENT, true)); user.assignAcademicSession(sessionId); users.saveAndFlush(user); accounts.save(new StudentAccount(user)); return login(email, "StudentPassword!23"); }

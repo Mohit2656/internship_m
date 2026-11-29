@@ -16,7 +16,12 @@ public class SecondInternshipRequestController {
     @GetMapping("/api/v1/student/second-internship-requests") @PreAuthorize("hasRole('STUDENT')")
     List<SecondInternshipRequestService.RequestView> own(@AuthenticationPrincipal UserPrincipal p){return service.own(p);}
     @GetMapping("/api/v1/admin/second-internship-requests") @PreAuthorize("hasRole('ADMIN')")
-    List<SecondInternshipRequestService.RequestView> pending(){return service.pending();}
+    List<SecondInternshipRequestService.RequestView> pending(
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) Long academicSessionId){
+        Long target = sessionId != null ? sessionId : academicSessionId;
+        return service.pending(target);
+    }
     @GetMapping("/api/v1/admin/second-internship-requests/{id}") @PreAuthorize("hasRole('ADMIN')")
     SecondInternshipRequestService.RequestView get(@PathVariable Long id){return service.findForAdmin(id);}
     @PutMapping("/api/v1/admin/second-internship-requests/{id}") @PreAuthorize("hasRole('ADMIN')")

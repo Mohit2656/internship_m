@@ -10,6 +10,8 @@ import { MentorRecordDelete } from "@/components/MentorRecordDelete";
 import { DashboardReportExport } from "@/components/DashboardReportExport";
 import { CustomReportBuilder } from "@/components/CustomReportBuilder";
 import { SavedReportsList, SavedReportDto } from "@/components/SavedReportsList";
+import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
+import { useAcademicSessions } from "@/lib/academic-sessions";
 
 type Field = { id: string; label: string; category: string; kind?: string; defaultSelected?: boolean };
 type Filter = { id: string; label: string; type: string; choices: { value: string; label: string }[]; description: string };
@@ -66,6 +68,7 @@ async function message(error: unknown) {
 }
 
 export function ReportsCenter({ role, attendanceOnly = false }: { role: "ADMIN" | "MENTOR"; attendanceOnly?: boolean }) {
+  const session = useAcademicSessions();
   const base = `/${role.toLowerCase()}/reports`;
   const [options, setOptions] = useState<Options | null>(null);
   const [type, setType] = useState(attendanceOnly ? "ATTENDANCE" : "OVERALL");
@@ -89,7 +92,17 @@ export function ReportsCenter({ role, attendanceOnly = false }: { role: "ADMIN" 
   const [pickerError, setPickerError] = useState("");
   const [mainTab, setMainTab] = useState<"QUICK" | "CUSTOM">("QUICK");
   const [loadedSavedReport, setLoadedSavedReport] = useState<SavedReportDto | null>(null);
-  const config = JSON.stringify({ reportType: type, fields: role === "MENTOR" && type === "ATTENDANCE" ? [...new Set([...selected, "recordId", "studentName", "uid", "date"])] : selected, filters: Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim())), studentIds: ids.trim() ? ids.split(",").map(value => Number(value.trim())) : [], page, format: "XLSX" });
+  const config = JSON.stringify({
+    reportType: type,
+    fields: role === "MENTOR" && type === "ATTENDANCE" ? [...new Set([...selected, "recordId", "studentName", "uid", "date"])] : selected,
+    filters: {
+      ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim())),
+      ...(role === "ADMIN" && session.selected ? { academicSessionId: String(session.selected) } : {})
+    },
+    studentIds: ids.trim() ? ids.split(",").map(value => Number(value.trim())) : [],
+    page,
+    format: "XLSX"
+  });
   useEffect(() => {
     const abort = new AbortController();
     api.get<Options>(`${base}/types`, { signal: abort.signal }).then(({ data }) => { if (!abort.signal.aborted) { setOptions(data); setError(""); } }).catch(async e => { if (!abort.signal.aborted) setError(await message(e)); });
@@ -99,10 +112,20 @@ export function ReportsCenter({ role, attendanceOnly = false }: { role: "ADMIN" 
   useEffect(() => {
     if (!pickerOpen) return;
     const abort = new AbortController(); setPicker(null); setPickerError("");
-    const timer = window.setTimeout(() => api.post<Table>(`${base}/table`, { reportType: "ROSTER", fields: ["studentId", "uid", "studentName", "company"], filters: pickerSearch ? { search: pickerSearch } : {}, studentIds: [], page: pickerPage, format: "XLSX" }, { signal: abort.signal })
+    const timer = window.setTimeout(() => api.post<Table>(`${base}/table`, {
+      reportType: "ROSTER",
+      fields: ["studentId", "uid", "studentName", "company"],
+      filters: {
+        ...(pickerSearch ? { search: pickerSearch } : {}),
+        ...(role === "ADMIN" && session.selected ? { academicSessionId: String(session.selected) } : {})
+      },
+      studentIds: [],
+      page: pickerPage,
+      format: "XLSX"
+    }, { signal: abort.signal })
       .then(({ data }) => { if (!abort.signal.aborted) setPicker(data); }).catch(async e => { if (!abort.signal.aborted) setPickerError(await message(e)); }), 250);
     return () => { window.clearTimeout(timer); abort.abort(); };
-  }, [base, pickerOpen, pickerSearch, pickerPage]);
+  }, [base, pickerOpen, pickerSearch, pickerPage, role, session.selected]);
   useEffect(() => {
     setTable(null); setReviewed("");
     if (!report?.available || !selected.length) { setPreviewBusy(false); return; }
@@ -133,7 +156,22 @@ export function ReportsCenter({ role, attendanceOnly = false }: { role: "ADMIN" 
   const availableFilters = options?.filters.filter(filter => (type === "MONTHLY_PROGRESS" || !["monthlyStatus"].includes(filter.id)) && (attendance || !["historyFrom", "historyTo", "attendanceStatus", "verificationStatus"].includes(filter.id))) || [];
   const current = reviewed === config ? table : null;
   return <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-3xl font-bold">{attendanceOnly ? "Attendance Records" : "Reports Center"}</h1><p className="mt-2 text-slate-600">{options?.scope || "Loading authorized report options…"}</p></div>{!attendanceOnly && <DashboardReportExport role={role} />}</div>
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-bold">{attendanceOnly ? "Attendance Records" : "Reports Center"}</h1>
+        <p className="mt-2 text-slate-600">{options?.scope || "Loading authorized report options…"}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {role === "ADMIN" && session.ready && (
+          <AcademicSessionPicker
+            sessions={session.sessions}
+            selected={session.selected}
+            onChange={session.setSelected}
+          />
+        )}
+        {!attendanceOnly && <DashboardReportExport role={role} initialFilters={session.selected ? { academicSessionId: String(session.selected) } : {}} />}
+      </div>
+    </div>
     {notice && <p role="status" className="mt-5 text-sm text-emerald-700">{notice}</p>}
     {error && <div role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-red-700">{error} <button data-button-variant="text" type="button" onClick={() => { setReload(n => n + 1); setRequestKey(n => n + 1); }} className="underline">Retry</button></div>}
 

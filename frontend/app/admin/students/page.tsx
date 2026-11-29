@@ -14,6 +14,8 @@ import { Paged, StudentSummary } from "@/lib/student-profile";
 import { StudentDeletionResult } from "@/lib/student-deletion";
 import { formatNumericUid } from "@/lib/uid-formatter";
 import { BackButton } from "@/components/BackButton";
+import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
+import { useAcademicSessions } from "@/lib/academic-sessions";
 
 type Option = { value: string; label: string };
 
@@ -127,24 +129,32 @@ function StudentDirectory() {
       .catch(() => setAttendanceError("Attendance summaries could not be loaded."));
   }, []);
 
+  const session = useAcademicSessions();
   const [result, setResult] = useState<Paged<StudentSummary> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [branches, setBranches] = useState<Option[]>([]);
   const [pageSize, setPageSize] = useState(20);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const [filters, setFilters] = useState(() => ({
     ...emptyFilters,
-    academicSessionId: searchParams.get("academicSessionId") ?? "",
+    academicSessionId: searchParams.get("academicSessionId") ?? (session.selected ? String(session.selected) : ""),
     attention: searchParams.get("attention") ?? "",
   }));
 
   const [applied, setApplied] = useState(() => ({
     ...emptyFilters,
-    academicSessionId: searchParams.get("academicSessionId") ?? "",
+    academicSessionId: searchParams.get("academicSessionId") ?? (session.selected ? String(session.selected) : ""),
     attention: searchParams.get("attention") ?? "",
   }));
+
+  useEffect(() => {
+    if (session.selected && !searchParams.get("academicSessionId")) {
+      const sessStr = String(session.selected);
+      setFilters((prev) => ({ ...prev, academicSessionId: sessStr }));
+      setApplied((prev) => ({ ...prev, academicSessionId: sessStr }));
+    }
+  }, [session.selected, searchParams]);
 
   const load = useCallback(
     async (page = 0, size = pageSize) => {
@@ -167,10 +177,6 @@ function StudentDirectory() {
   useEffect(() => {
     void load(0, pageSize);
   }, [load, pageSize]);
-
-  useEffect(() => {
-    api.get<{ branches: Option[] }>("/admin/students/options").then((response) => setBranches(response.data.branches));
-  }, []);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -196,11 +202,11 @@ function StudentDirectory() {
 
   const hasActiveFilters = Boolean(
     filters.search ||
-      filters.branch ||
-      filters.internshipStatus ||
-      filters.academicYear ||
-      moreFiltersCount > 0 ||
-      filters.attention
+    filters.branch ||
+    filters.internshipStatus ||
+    filters.academicYear ||
+    moreFiltersCount > 0 ||
+    filters.attention
   );
 
   return (
@@ -220,12 +226,25 @@ function StudentDirectory() {
                 Search student profiles, review academic records, and monitor internship onboarding progress.
               </p>
             </div>
-            {!loading && result && (
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                <span className="text-slate-500 dark:text-slate-400">Total students:</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">{result.totalElements}</span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {session.ready && (
+                <AcademicSessionPicker
+                  sessions={session.sessions}
+                  selected={session.selected}
+                  onChange={(id) => {
+                    session.setSelected(id);
+                    setFilters((prev) => ({ ...prev, academicSessionId: String(id) }));
+                    setApplied((prev) => ({ ...prev, academicSessionId: String(id) }));
+                  }}
+                />
+              )}
+              {!loading && result && (
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                  <span className="text-slate-500 dark:text-slate-400">Total students:</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">{result.totalElements}</span>
+                </div>
+              )}
+            </div>
           </div>
 
           {notice && (
@@ -275,21 +294,6 @@ function StudentDirectory() {
                     />
                   </div>
 
-                  {/* Branch Filter */}
-                  <select
-                    aria-label="Branch"
-                    value={filters.branch}
-                    onChange={(event) => setFilters({ ...filters, branch: event.target.value })}
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    <option value="">All branches ({branches.length})</option>
-                    {branches.map((b) => (
-                      <option key={b.value} value={b.value}>
-                        {b.label}
-                      </option>
-                    ))}
-                  </select>
-
                   {/* Internship Status Filter */}
                   <select
                     aria-label="Internship status"
@@ -298,12 +302,8 @@ function StudentDirectory() {
                     className="rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="">All internship statuses</option>
-                    <option value="NOT_SECURED">Not Secured</option>
                     <option value="INTERNSHIP_SECURED">Internship Secured</option>
-                    <option value="DOCUMENTS_PENDING">Documents Pending</option>
-                    <option value="DOCUMENTS_COMPLETE">Documents Complete</option>
-                    <option value="DIARY_ISSUED">Diary Issued</option>
-                    <option value="INTERNSHIP_DETAILS_COMPLETE">Internship Details Complete</option>
+                    <option value="NOT_SECURED">Not Secured</option>
                   </select>
 
                   {/* Academic Year Filter */}

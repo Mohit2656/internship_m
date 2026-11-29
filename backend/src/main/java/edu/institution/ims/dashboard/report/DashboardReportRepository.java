@@ -20,6 +20,8 @@ public class DashboardReportRepository {
     private final DashboardReportCatalog catalog;
     private final Clock clock;
     private final AadhaarEncryptionService encryption;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
     public DashboardReportRepository(NamedParameterJdbcTemplate jdbc, DashboardReportCatalog catalog, Clock clock, AadhaarEncryptionService encryption) {
         this.jdbc = jdbc; this.catalog = catalog; this.clock = clock; this.encryption = encryption;
     }
@@ -81,6 +83,7 @@ public class DashboardReportRepository {
                 case "branch" -> "p.branch = :branch";
                 case "completionSearch" -> "(lower(coalesce(p.student_name,sa.student_name,u.email)) like :completionSearch escape '!' or lower(coalesce(p.uid,sa.uid,'')) like :completionSearch escape '!' or lower(i.company_name) like :completionSearch escape '!')";
                 case "academicSessionId" -> "u.academic_session_id = :academicSessionId";
+                case "sessionId" -> "u.academic_session_id = :sessionId";
                 case "completionStatus" -> "i.id is not null and ("+edu.institution.ims.internship.InternshipCompletionService.STATUS_SQL+") = :completionStatus";
                 case "academicYear" -> "p.academic_year = :academicYear";
                 case "semester" -> "coalesce(p.semester, sa.semester) = :semester";
@@ -102,7 +105,7 @@ public class DashboardReportRepository {
             if (expression != null) {
                 where.append(" and ").append(expression);
                 Object parameter = switch (key) {
-                    case "studentId", "mentorId", "academicSessionId" -> positiveId(value);
+                    case "studentId", "mentorId", "academicSessionId", "sessionId" -> positiveId(value);
                     case "semester" -> Integer.valueOf(value);
                     case "fullTimeOffered", "accountActive" -> value.equals("YES");
                     case "search", "company", "completionSearch" -> "%" + value.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
@@ -111,6 +114,13 @@ public class DashboardReportRepository {
                 params.addValue(key, parameter);
             }
         });
+        if (!filters.containsKey("academicSessionId") && !filters.containsKey("sessionId") && sessions != null) {
+            Long active = sessions.activeId();
+            if (active != null) {
+                params.addValue("activeReportSessionId", active);
+                where.append(" and u.academic_session_id = :activeReportSessionId");
+            }
+        }
         return new Scope(where.toString(), params, Collections.unmodifiableMap(filters), attendanceDate);
     }
     static LocalDate date(String value) {

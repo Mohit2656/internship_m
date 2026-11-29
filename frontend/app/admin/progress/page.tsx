@@ -7,8 +7,11 @@ import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { WeeklyProgress } from "@/components/WeeklyProgress";
 import { MonthlyProgressReportList } from "@/components/MonthlyProgressReportList";
+import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
+import { useAcademicSessions } from "@/lib/academic-sessions";
 
 function AdminProgressContent() {
+  const session = useAcademicSessions();
   const searchParams = useSearchParams();
   const tabParam = searchParams?.get("tab");
   const [reportType, setReportType] = useState<"weekly" | "monthly">(
@@ -37,14 +40,23 @@ function AdminProgressContent() {
       <Link href="/admin/dashboard" className="text-sm font-semibold text-blue-700 hover:underline">
         ← Back to dashboard
       </Link>
-      <div className="mt-4">
-        <p className="text-sm font-semibold text-blue-700">III Cell monitoring</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-100">
-          Student Progress
-        </h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          Monitor student weekly submission logs, mentor reviews, and monthly institutional progress reports.
-        </p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold text-blue-700">III Cell monitoring</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-100">
+            Student Progress
+          </h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Monitor student weekly submission logs, mentor reviews, and monthly institutional progress reports.
+          </p>
+        </div>
+        {session.ready && (
+          <AcademicSessionPicker
+            sessions={session.sessions}
+            selected={session.selected}
+            onChange={session.setSelected}
+          />
+        )}
       </div>
 
       {/* Internal Tabs: Weekly & Monthly */}
@@ -61,11 +73,10 @@ function AdminProgressContent() {
             aria-selected={reportType === "weekly"}
             aria-controls="panel-weekly"
             onClick={() => handleTabChange("weekly")}
-            className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
-              reportType === "weekly"
-                ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
-                : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
-            }`}
+            className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${reportType === "weekly"
+              ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
+              : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
+              }`}
           >
             Weekly
           </button>
@@ -76,11 +87,10 @@ function AdminProgressContent() {
             aria-selected={reportType === "monthly"}
             aria-controls="panel-monthly"
             onClick={() => handleTabChange("monthly")}
-            className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
-              reportType === "monthly"
-                ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
-                : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
-            }`}
+            className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${reportType === "monthly"
+              ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
+              : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
+              }`}
           >
             Monthly
           </button>
@@ -89,11 +99,11 @@ function AdminProgressContent() {
         <div className="mt-6">
           {reportType === "weekly" ? (
             <div id="panel-weekly" role="tabpanel" aria-labelledby="tab-weekly">
-              <WeeklyProgress scope="admin" />
+              <WeeklyProgress scope="admin" sessionId={session.selected} />
             </div>
           ) : (
             <div id="panel-monthly" role="tabpanel" aria-labelledby="tab-monthly">
-              <MonthlyProgressReportList scope="admin" />
+              <MonthlyProgressReportList scope="admin" sessionId={session.selected} />
             </div>
           )}
         </div>
