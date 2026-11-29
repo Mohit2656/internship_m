@@ -155,6 +155,7 @@ export function TodayAttendanceCard({
   const [windowClosed, setWindowClosed] = useState(false);
   const [isFrontCamera, setIsFrontCamera] = useState(true);
   const selectInternship = useCallback((nextId: number) => {
+    statusVersionRef.current += 1;
     stopCamera();
     setFlowOpen(false);
     setError("");
@@ -181,14 +182,18 @@ export function TodayAttendanceCard({
   useEffect(() => {
     api.get<InternshipDetails[]>("/student/internship/all").then(r => {
       setInternships(r.data);
-      const preferredSlot = getSelectedInternship();
-      const slotMatch = r.data.find(item => item.internshipNumber === preferredSlot)?.id ?? null;
-      setInternshipId(current => current ?? controlledInternshipId ?? slotMatch ?? r.data[0]?.id ?? null);
+      setInternshipId(current => {
+        if (controlledInternshipId != null) return controlledInternshipId;
+        if (current != null) return current;
+        const preferredSlot = getSelectedInternship();
+        const slotMatch = r.data.find(item => item.internshipNumber === preferredSlot)?.id ?? null;
+        return slotMatch ?? r.data[0]?.id ?? null;
+      });
     }).catch(() => {});
-  }, [controlledInternshipId]);
+  }, []);
 
   useEffect(() => {
-    if (controlledInternshipId && controlledInternshipId !== internshipId) {
+    if (controlledInternshipId != null && controlledInternshipId !== internshipId) {
       selectInternship(controlledInternshipId);
     }
   }, [controlledInternshipId, internshipId, selectInternship]);
@@ -674,36 +679,32 @@ export function TodayAttendanceCard({
   const locationCaptureControl = <div className="mt-4 text-sm text-slate-600"><button data-button-variant="text" type="button" disabled={submitting || locating} onClick={includeSubmissionLocation} className="hover:underline">{locating ? "Capturing submission location..." : poorAccuracy ? "Retry GPS capture" : "Capture submission location (required)"}</button><p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${displayedGpsAccuracyLimit(policy.maxGpsAccuracyMeters)} m or better.`}</p>{locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : ""}`}>{locationNotice}</p>}</div>;
   return (
     <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-7 lg:col-span-2">
-      {internships.length>1&&<label className="mb-5 block text-sm font-semibold">Attendance internship<select className="input mt-2" value={internshipId??""} onChange={e=>{
-        const newId = Number(e.target.value);
-        const matched = internships.find(i => i.id === newId);
-        if (matched?.internshipNumber === 1 || matched?.internshipNumber === 2) {
-          try {
-            localStorage.setItem("ims:selected-internship", String(matched.internshipNumber));
-          } catch {}
-        }
-        stopCamera();
-        setFlowOpen(false);
-        setError("");
-        setAiError("");
-        setSubmissionLocation(null);
-        setLocationNotice("");
-        setLocating(false);
-        setHolidayModalOpen(false);
-        setHolidayReason("");
-        setHolidayError("");
-        setHolidaySuccess("");
-        setUploadedPhotoFile(null);
-        setUploadedPhotoPreview("");
-        setPhoto(null);
-        setPhotoUrl("");
-        setDailyWorkSummary("");
-        setToday(null);
-        setPolicy(null);
-        setSchedule(null);
-        setLoading(true);
-        setInternshipId(newId);
-      }}>{internships.map(i=><option key={i.id} value={i.id}>Internship {i.internshipNumber} — {i.companyName}</option>)}</select></label>}
+      {internships.length > 1 && (
+        <label className="mb-5 block text-sm font-semibold">
+          Attendance internship
+          <select
+            className="input mt-2"
+            value={internshipId ?? ""}
+            onChange={(e) => {
+              const newId = Number(e.target.value);
+              const matched = internships.find((i) => i.id === newId);
+              if (matched?.internshipNumber === 1 || matched?.internshipNumber === 2) {
+                try {
+                  localStorage.setItem("ims:selected-internship", String(matched.internshipNumber));
+                } catch {}
+              }
+              selectInternship(newId);
+              onInternshipChange?.(newId);
+            }}
+          >
+            {internships.map((i) => (
+              <option key={i.id} value={i.id}>
+                Internship {i.internshipNumber} — {i.companyName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Today&apos;s Attendance</p>
