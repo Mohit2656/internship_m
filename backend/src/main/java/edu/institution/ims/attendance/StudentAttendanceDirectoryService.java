@@ -296,12 +296,15 @@ public class StudentAttendanceDirectoryService {
                     || (curEffectiveEnd != null && date.isAfter(curEffectiveEnd)))
                 continue;
 
-            // If date is an approved holiday, it must not be PRESENT or ABSENT
-            boolean approvedHoliday = exceptions != null
-                    && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
+            // If date is a declared holiday (pending or approved), it must not be PRESENT or ABSENT
+            boolean isHolidayException = exceptions != null
+                    && (exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
                             curInternship.getId(), date, AttendanceExceptionType.COMPANY_HOLIDAY,
-                            AttendanceExceptionStatus.APPROVED);
-            if (approvedHoliday)
+                            AttendanceExceptionStatus.APPROVED)
+                        || exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
+                            curInternship.getId(), date, AttendanceExceptionType.COMPANY_HOLIDAY,
+                            AttendanceExceptionStatus.PENDING));
+            if (isHolidayException)
                 continue;
 
             // Exclude if institutional student leave

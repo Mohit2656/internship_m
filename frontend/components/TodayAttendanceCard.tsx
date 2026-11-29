@@ -151,6 +151,7 @@ export function TodayAttendanceCard({
   const locationRequestRef = useRef(0);
   const statusVersionRef = useRef(0);
   const locationCaptureRef = useRef<{ cancel: () => void } | null>(null);
+  const [hybridWorkChoice, setHybridWorkChoice] = useState<"OFFICE" | "REMOTE" | null>(null);
   const [windowClosed, setWindowClosed] = useState(false);
   const [isFrontCamera, setIsFrontCamera] = useState(true);
   const selectInternship = useCallback((nextId: number) => {
@@ -162,6 +163,7 @@ export function TodayAttendanceCard({
     setLocationNotice("");
     setLocating(false);
     setForceExtraWork(false);
+    setHybridWorkChoice(null);
     setHolidayModalOpen(false);
     setHolidayReason("");
     setHolidaySuccess("");
@@ -643,8 +645,12 @@ export function TodayAttendanceCard({
   }
 
   const attendance = today?.attendance;
-  const physical = policy?.verificationMethod === "PHYSICAL";
-  const remote = policy?.verificationMethod === "REMOTE";
+  const isHybrid = policy?.internshipMode === "HYBRID";
+  const effectiveWorkMode: "OFFICE" | "REMOTE" = isHybrid
+    ? (hybridWorkChoice ?? (policy?.todayWorkMode === "REMOTE" ? "REMOTE" : "OFFICE"))
+    : (policy?.internshipMode === "ONLINE" || policy?.todayWorkMode === "REMOTE" ? "REMOTE" : "OFFICE");
+  const physical = effectiveWorkMode === "OFFICE";
+  const remote = effectiveWorkMode === "REMOTE";
   const poorAccuracy = Boolean(submissionLocation && !remote && typeof policy?.maxGpsAccuracyMeters === "number" && !usableAccuracy(submissionLocation.accuracy, policy.maxGpsAccuracyMeters));
   const hasValidLocation = Boolean(
     submissionLocation &&
@@ -877,26 +883,118 @@ export function TodayAttendanceCard({
 
       {!loading && !submitted && !policy && <p role="alert" className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Today&apos;s attendance policy could not be confirmed. Reload the dashboard before submitting attendance.</p>}
       {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !policy.approvedHoliday && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.configurationReady && <p className="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">Today&apos;s work mode has not been configured. Attendance can be recorded; liveness will be marked as not performed.</p>}
-      {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !flowOpen && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.approvedHoliday && <button type="button" disabled={windowClosed || !attendanceSubmissionOpen(today) || submitting || ((!physical && !remote) && (!submissionLocation || locating))} onClick={() => { if (physical || remote) void startCamera(); else void submitBasic(); }} className="mt-6 text-sm">{submitting ? "Submitting…" : submissionsCount > 0 ? `Mark Today's Attendance (${submissionsCount + 1} of ${maxDailySubmissions})` : "Mark Today's Attendance"}</button>}
+      {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !flowOpen && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.approvedHoliday && (
+        <button
+          type="button"
+          disabled={windowClosed || !attendanceSubmissionOpen(today) || submitting}
+          onClick={() => {
+            setFlowOpen(true);
+            if (attendanceMode === "camera") {
+              void startCamera();
+            }
+          }}
+          className="mt-6 text-sm"
+        >
+          {submitting ? "Submitting…" : submissionsCount > 0 ? `Mark Today's Attendance (${submissionsCount + 1} of ${maxDailySubmissions})` : "Mark Today's Attendance"}
+        </button>
+      )}
       {!loading && !submitted && !isLifecycleEnded && !isLifecycleNotStarted && policy && !physical && !remote && (!policy.scheduledDayOff || forceExtraWork || policy.approvedExtraWorkday) && !policy.approvedHoliday && locationCaptureControl}
-      {!loading && !submitted && !windowClosed && flowOpen && <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        {/* Mode Selector Tabs: Take Photo vs Upload Photo */}
-        <div className="mb-5 flex border-b border-slate-200 pb-3 gap-3">
-          <button
-            type="button"
-            onClick={() => { setAttendanceMode("camera"); if (!photo) void startCamera(); }}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${attendanceMode === "camera" ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700 hover:bg-slate-300"}`}
-          >
-            Take Photo (Camera + Edge AI)
-          </button>
-          <button
-            type="button"
-            onClick={() => { setAttendanceMode("upload"); stopCamera(); }}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors ${attendanceMode === "upload" ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700 hover:bg-slate-300"}`}
-          >
-            Upload Photo (Metadata Verification)
-          </button>
-        </div>
+      {!loading && !submitted && !windowClosed && flowOpen && (
+        <div className="mt-6 rounded-2xl border border-blue-200 bg-slate-50 p-5 shadow-xs">
+          {/* Step Guidance Header */}
+          <div className="mb-5 rounded-xl border border-blue-100 bg-white p-3.5 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+              <span className="flex items-center gap-1.5 text-blue-700">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white text-[10px]">1</span>
+                {isHybrid ? "Work Mode & Method" : "Verification Method"}
+              </span>
+              <span className="text-slate-300">→</span>
+              <span className={`flex items-center gap-1.5 ${photo || uploadedPhotoFile ? "text-blue-700" : "text-slate-500"}`}>
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${photo || uploadedPhotoFile ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-600"}`}>2</span>
+                {remote ? "Photo & Work Activity" : "Photo / Geotag"}
+              </span>
+              <span className="text-slate-300">→</span>
+              <span className={`flex items-center gap-1.5 ${hasValidLocation || uploadedPhotoFile ? "text-blue-700" : "text-slate-500"}`}>
+                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${hasValidLocation || uploadedPhotoFile ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-600"}`}>3</span>
+                Location Check
+              </span>
+              <span className="text-slate-300">→</span>
+              <span className="flex items-center gap-1.5 text-slate-500">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-600 text-[10px]">4</span>
+                Submit
+              </span>
+            </div>
+          </div>
+
+          {/* Hybrid Mode Selection */}
+          {isHybrid && (
+            <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-900 mb-1">
+                Step 1: Select Today&apos;s Work Mode
+              </p>
+              <p className="text-xs text-blue-800 mb-3">
+                Hybrid Internship: Declare whether you are working from the office or online today.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHybridWorkChoice("OFFICE");
+                    if (attendanceMode === "camera" && !photo) void startCamera();
+                  }}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
+                    effectiveWorkMode === "OFFICE"
+                      ? "bg-blue-700 text-white border-blue-700 shadow-xs"
+                      : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                  }`}
+                >
+                  <span>🏢</span>
+                  <span>Office Reporting (Workplace Geofence)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHybridWorkChoice("REMOTE");
+                    setAttendanceMode("camera");
+                    if (!photo) void startCamera();
+                  }}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
+                    effectiveWorkMode === "REMOTE"
+                      ? "bg-blue-700 text-white border-blue-700 shadow-xs"
+                      : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                  }`}
+                >
+                  <span>💻</span>
+                  <span>Online / Remote (Work Summary Required)</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Method Selector for Office: Live Photo vs Upload Geotagged Photo */}
+          {physical && (
+            <div className="mb-5 border-b border-slate-200 pb-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                {isHybrid ? "Step 2: Choose Photo Verification Method" : "Step 1: Choose Photo Verification Method"}
+              </p>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => { setAttendanceMode("camera"); if (!photo) void startCamera(); }}
+                  className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${attendanceMode === "camera" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"}`}
+                >
+                  📸 Take Live Photo (Camera + Face Check)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAttendanceMode("upload"); stopCamera(); }}
+                  className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${attendanceMode === "upload" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"}`}
+                >
+                  📁 Upload Geotagged Photo (Cross-checks Photo GPS Location)
+                </button>
+              </div>
+            </div>
+          )}
 
         {attendanceMode === "upload" ? (
           <div className="space-y-4">
@@ -1092,7 +1190,9 @@ export function TodayAttendanceCard({
               </button>
             </div>
           </div>
-        )}      </div>}
+        )}
+        </div>
+      )}
       {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
     </section>
   );

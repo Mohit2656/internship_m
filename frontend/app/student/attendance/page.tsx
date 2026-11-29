@@ -38,6 +38,19 @@ function formatWeekday(dateStr: string): string {
   }
 }
 
+interface AttendanceExceptionItem {
+  id: number;
+  internshipId: number;
+  exceptionDate: string;
+  exceptionType: string;
+  reason: string;
+  status: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  reviewRemarks?: string;
+  createdAt?: string;
+}
+
 interface InternshipAttendanceSectionProps {
   internshipNumber: 1 | 2;
   details: InternshipDetails | null;
@@ -50,6 +63,7 @@ function InternshipAttendanceSection({
   onboarding,
 }: InternshipAttendanceSectionProps) {
   const [records, setRecords] = useState<Attendance[]>([]);
+  const [exceptions, setExceptions] = useState<AttendanceExceptionItem[]>([]);
   const [summary, setSummary] = useState<AttendanceTotals | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -61,6 +75,7 @@ function InternshipAttendanceSection({
   useEffect(() => {
     if (!details?.id) {
       setRecords([]);
+      setExceptions([]);
       setSummary(null);
       return;
     }
@@ -83,10 +98,18 @@ function InternshipAttendanceSection({
           signal: abort.signal,
         })
         .then(({ data }) => data),
+      api
+        .get<AttendanceExceptionItem[]>("/student/attendance/exceptions", {
+          params: { internshipId: details.id },
+          signal: abort.signal,
+        })
+        .then(({ data }) => data)
+        .catch(() => []),
     ])
-      .then(([totals, data]) => {
+      .then(([totals, data, excList]) => {
         if (abort.signal.aborted) return;
         setSummary(totals);
+        setExceptions(excList);
         setRecords(
           [...data].sort(
             (a, b) =>
@@ -103,6 +126,7 @@ function InternshipAttendanceSection({
             (cause.response?.status === 409 || cause.response?.status === 404)
           ) {
             setRecords([]);
+            setExceptions([]);
             setSummary(null);
           } else {
             setError("Attendance history could not be loaded. Please try again.");
@@ -124,6 +148,10 @@ function InternshipAttendanceSection({
     hasPresent: boolean;
     hasAbsent: boolean;
     hasPending: boolean;
+    isHoliday?: boolean;
+    holidayStatus?: string;
+    holidayReason?: string;
+    isOffDay?: boolean;
   }
 
   const dayGroups = useMemo<DayGroup[]>(() => {
@@ -135,6 +163,13 @@ function InternshipAttendanceSection({
       map.set(date, list);
     }
 
+    // Ensure any declared company holiday appears on history even if no attendance record exists yet
+    for (const ex of exceptions) {
+      if (ex.exceptionType === "COMPANY_HOLIDAY" && ex.status !== "REJECTED" && !map.has(ex.exceptionDate)) {
+        map.set(ex.exceptionDate, []);
+      }
+    }
+
     const groups: DayGroup[] = [];
     for (const [date, list] of map.entries()) {
       // Sort slot 1 first, then slot 2
@@ -143,30 +178,79 @@ function InternshipAttendanceSection({
           (a.submissionSlot ?? 1) - (b.submissionSlot ?? 1) || a.id - b.id
       );
 
-      const allPresent = list.every((r) => r.attendanceResult === "PRESENT");
-      const hasPresent = list.some((r) => r.attendanceResult === "PRESENT");
-      const hasAbsent = list.some(
-        (r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r)
-      );
-      const hasPending = list.some(
-        (r) => r.attendanceResult === "PENDING_MENTOR_REVIEW"
+      const holidayEx = exceptions.find(
+        (e) => e.exceptionDate === date && e.exceptionType === "COMPANY_HOLIDAY" && e.status !== "REJECTED"
       );
 
-      groups.push({
-        date,
-        weekday: formatWeekday(date),
-        records: list,
-        allPresent,
-        hasPresent,
-        hasAbsent,
-        hasPending,
-      });
+      const weekday = formatWeekday(date);
+
+      // Check if scheduled working day
+      let isScheduledWorkDay = true;
+      if (details?.workingDays && details.workingDays.length > 0) {
+        try {
+          const dObj = new Date(date + "T00:00:00Z");
+          const fullDayName = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(dObj).toUpperCase();
+          isScheduledWorkDay = details.workingDays.includes(fullDayName);
+        } catch {
+          isScheduledWorkDay = weekday !== "Sat" && weekday !== "Sun";
+        }
+      } else {
+        isScheduledWorkDay = weekday !== "Sat" && weekday !== "Sun";
+      }
+
+      const isHoliday = Boolean(holidayEx);
+      const isOffDay = !isHoliday && !isScheduledWorkDay && (list.length === 0 || list.every(r => isAutomaticAbsence(r)));
+
+      if (isHoliday) {
+        groups.push({
+          date,
+          weekday,
+          records: list,
+          allPresent: false,
+          hasPresent: false,
+          hasAbsent: false,
+          hasPending: false,
+          isHoliday: true,
+          holidayStatus: holidayEx?.status,
+          holidayReason: holidayEx?.reason,
+        });
+      } else if (isOffDay) {
+        groups.push({
+          date,
+          weekday,
+          records: list,
+          allPresent: false,
+          hasPresent: false,
+          hasAbsent: false,
+          hasPending: false,
+          isOffDay: true,
+        });
+      } else {
+        const allPresent = list.length > 0 && list.every((r) => r.attendanceResult === "PRESENT");
+        const hasPresent = list.some((r) => r.attendanceResult === "PRESENT");
+        const hasAbsent = list.some(
+          (r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r)
+        );
+        const hasPending = list.some(
+          (r) => r.attendanceResult === "PENDING_MENTOR_REVIEW"
+        );
+
+        groups.push({
+          date,
+          weekday,
+          records: list,
+          allPresent,
+          hasPresent,
+          hasAbsent,
+          hasPending,
+        });
+      }
     }
 
     // Sort descending by date
     groups.sort((a, b) => b.date.localeCompare(a.date));
     return groups;
-  }, [records]);
+  }, [records, exceptions, details?.workingDays]);
 
   const totalRecordedDays = dayGroups.length;
   const presentDaysCount = dayGroups.filter((g) => g.hasPresent).length;
@@ -391,7 +475,19 @@ function InternshipAttendanceSection({
                   </tr>
                 </thead>
                 {filteredDays.map((day) => {
-                  const daySummaryBadge = day.allPresent ? (
+                  const daySummaryBadge = day.isHoliday ? (
+                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold border ${
+                      day.holidayStatus === "APPROVED"
+                        ? "bg-purple-50 text-purple-700 border-purple-200"
+                        : "bg-blue-50 text-blue-700 border-blue-200"
+                    }`}>
+                      {day.holidayStatus === "APPROVED" ? "Holiday (Approved)" : "Holiday Declared"}
+                    </span>
+                  ) : day.isOffDay ? (
+                    <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 border border-slate-200">
+                      Scheduled Off
+                    </span>
+                  ) : day.allPresent ? (
                     <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
                       {day.records.length > 1 ? "2/2 Present" : "Present"}
                     </span>
@@ -414,7 +510,70 @@ function InternshipAttendanceSection({
                       key={day.date}
                       className="border-b border-slate-200 hover:bg-slate-50/40 transition-colors"
                     >
-                      {day.records.map((record, idx) => {
+                      {day.isHoliday ? (
+                        <tr className="align-top">
+                          <td className="p-3 font-semibold text-slate-900 whitespace-nowrap align-top border-r border-slate-100 bg-slate-50/30">
+                            <div className="text-sm font-bold text-slate-900">{day.date}</div>
+                            <div className="text-xs text-slate-500 font-medium">{day.weekday}</div>
+                            <div className="mt-1.5">{daySummaryBadge}</div>
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                              Full Day
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                              Company Holiday
+                            </span>
+                            {day.holidayReason && (
+                              <p className="mt-1 text-xs text-slate-700 font-medium">Reason: {day.holidayReason}</p>
+                            )}
+                            <p className="text-[11px] text-slate-500 mt-0.5">Excused — No attendance submission required</p>
+                          </td>
+                          <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
+                            <span className="block font-medium text-slate-800">Holiday declared</span>
+                            <span className="mt-0.5 block text-[11px] text-slate-500">Excused day</span>
+                          </td>
+                          <td className="p-3 text-xs text-slate-600">
+                            <span className="font-medium text-slate-500">Not required — Excused</span>
+                          </td>
+                          <td className="p-3 text-xs whitespace-nowrap">
+                            <span className={`font-semibold ${day.holidayStatus === "APPROVED" ? "text-emerald-700" : "text-amber-700"}`}>
+                              {day.holidayStatus === "APPROVED" ? "Approved by Mentor" : "Pending Mentor Verification"}
+                            </span>
+                          </td>
+                        </tr>
+                      ) : day.isOffDay ? (
+                        <tr className="align-top">
+                          <td className="p-3 font-semibold text-slate-900 whitespace-nowrap align-top border-r border-slate-100 bg-slate-50/30">
+                            <div className="text-sm font-bold text-slate-900">{day.date}</div>
+                            <div className="text-xs text-slate-500 font-medium">{day.weekday}</div>
+                            <div className="mt-1.5">{daySummaryBadge}</div>
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                              Non-working
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                              Scheduled Day Off
+                            </span>
+                            <p className="text-[11px] text-slate-500 mt-0.5">Non-working schedule day — Excused</p>
+                          </td>
+                          <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
+                            <span className="text-slate-500">—</span>
+                          </td>
+                          <td className="p-3 text-xs text-slate-600">
+                            <span className="text-slate-500">Not applicable</span>
+                          </td>
+                          <td className="p-3 text-xs whitespace-nowrap">
+                            <span className="text-slate-600 font-medium">Excused</span>
+                          </td>
+                        </tr>
+                      ) : (
+                        day.records.map((record, idx) => {
                         const isAbsent =
                           record.attendanceResult === "ABSENT" || isAutomaticAbsence(record);
                         const isPending = record.attendanceResult === "PENDING_MENTOR_REVIEW";
@@ -534,7 +693,7 @@ function InternshipAttendanceSection({
                             </td>
                           </tr>
                         );
-                      })}
+                      }))}
                     </tbody>
                   );
                 })}

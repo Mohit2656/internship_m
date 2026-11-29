@@ -66,7 +66,7 @@ public class PhysicalAttendanceService {
         policies.requireAttendanceActive(internship, today);
         policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
         ResolvedAttendancePolicy policy = policies.resolve(internship, today);
-        if (policy.verificationMethod() != AttendanceVerificationMethod.PHYSICAL) {
+        if (internship.getInternshipMode() != InternshipMode.HYBRID && policy.verificationMethod() != AttendanceVerificationMethod.PHYSICAL) {
             throw policy.verificationMethod() == AttendanceVerificationMethod.REMOTE
                     ? error(HttpStatus.CONFLICT, "REMOTE_ATTENDANCE_REQUIRED", "Today's attendance requires remote evidence")
                     : error(HttpStatus.CONFLICT, "HYBRID_SCHEDULE_NOT_CONFIGURED",
