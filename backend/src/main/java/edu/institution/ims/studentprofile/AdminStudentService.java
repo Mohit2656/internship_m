@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminStudentService {
     private final UserRepository users; private final StudentProfileRepository profiles; private final InternshipOnboardingService onboardingService; private final InternshipDetailsService detailsService; private final AadhaarEncryptionService encryption; private final StudentProfileService profileService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
     public AdminStudentService(UserRepository users, StudentProfileRepository profiles, InternshipOnboardingService onboardingService, InternshipDetailsService detailsService, AadhaarEncryptionService encryption, org.springframework.jdbc.core.JdbcTemplate jdbc, StudentProfileService profileService) {
         this.users = users; this.profiles = profiles; this.onboardingService = onboardingService; this.detailsService = detailsService; this.encryption = encryption;
         this.jdbc=jdbc;
@@ -43,7 +45,8 @@ public class AdminStudentService {
             var onboarding = root.<User, InternshipOnboarding>join("internshipOnboardings", JoinType.LEFT);
             var details = onboarding.<InternshipOnboarding, InternshipDetails>join("internshipDetails", JoinType.LEFT);
             var predicate = cb.and(cb.equal(root.get("role"), Role.STUDENT),cb.isTrue(root.get("active")),cb.or(cb.isNull(onboarding.get("id")),cb.equal(onboarding.get("internshipNumber"),1)));
-            if (academicSessionId != null) predicate=cb.and(predicate,cb.equal(root.get("academicSessionId"),academicSessionId));
+            Long effectiveSession = academicSessionId != null ? academicSessionId : (sessions != null ? sessions.activeId() : null);
+            if (effectiveSession != null) predicate=cb.and(predicate,cb.equal(root.get("academicSessionId"),effectiveSession));
             if (search != null && !search.isBlank()) {
                 String value = "%" + search.trim().toLowerCase() + "%";
                 predicate = cb.and(predicate, cb.or(cb.like(cb.lower(profile.get("studentName")), value), cb.like(cb.lower(profile.get("uid")), value),
@@ -58,6 +61,8 @@ public class AdminStudentService {
                 predicate = cb.and(predicate, internshipSecured ? cb.isNotNull(onboarding.get("id")) : cb.isNull(onboarding.get("id")));
             } else if (internshipStatus == WorkflowStatus.NOT_SECURED) {
                 predicate = cb.and(predicate, cb.isNull(onboarding.get("id")));
+            } else if (internshipStatus == WorkflowStatus.INTERNSHIP_SECURED) {
+                predicate = cb.and(predicate, cb.isNotNull(onboarding.get("id")));
             } else if (internshipStatus != null) {
                 predicate = cb.and(predicate, cb.equal(onboarding.get("workflowStatus"), internshipStatus));
             }

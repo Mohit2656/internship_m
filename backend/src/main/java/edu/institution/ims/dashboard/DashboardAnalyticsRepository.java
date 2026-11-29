@@ -39,7 +39,7 @@ public interface DashboardAnalyticsRepository extends Repository<User, Long> {
     @Query("""
             select d.companyType as value, count(d.id) as count
             from InternshipDetails d join d.onboarding o join o.student u
-            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId)
+            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId) and d.companyType is not null
             group by d.companyType
             """)
     List<EnumCountProjection> companyTypeCounts(Role role, Long sessionId);
@@ -47,7 +47,7 @@ public interface DashboardAnalyticsRepository extends Repository<User, Long> {
     @Query("""
             select d.internshipMode as value, count(d.id) as count
             from InternshipDetails d join d.onboarding o join o.student u
-            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId)
+            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId) and d.internshipMode is not null
             group by d.internshipMode
             """)
     List<EnumCountProjection> modeCounts(Role role, Long sessionId);
@@ -64,7 +64,7 @@ public interface DashboardAnalyticsRepository extends Repository<User, Long> {
     @Query("""
             select d.fullTimeEmploymentOffered as value, count(d.id) as count
             from InternshipDetails d join d.onboarding o join o.student u
-            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId)
+            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId) and d.fullTimeEmploymentOffered is not null
             group by d.fullTimeEmploymentOffered
             """)
     List<BooleanCountProjection> fullTimeEmploymentCounts(Role role, Long sessionId);
@@ -72,7 +72,7 @@ public interface DashboardAnalyticsRepository extends Repository<User, Long> {
     @Query("""
             select min(trim(d.companyName)) as companyName, count(d.id) as studentCount
             from InternshipDetails d join d.onboarding o join o.student u
-            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId)
+            where u.role = :role and u.active = true and (:sessionId is null or u.academicSessionId = :sessionId) and d.companyName is not null and trim(d.companyName) <> ''
             group by upper(trim(d.companyName))
             order by count(d.id) desc, min(trim(d.companyName)) asc
             """)

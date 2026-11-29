@@ -33,7 +33,21 @@ export default function AcademicSessionsPage() {
     const message = action === "close" ? `Close ${session.name}? IIIC Coordinator confirmation is required. New students will no longer be assigned to this session. Existing students and all academic records will be preserved.${session.active ? " Activate another session before creating new student accounts." : " The current active session will remain unchanged."}` : `${action === "reopen" ? "Explicitly reopen and activate" : "Activate"} ${session.name}? The current active session will be closed. New students will use ${session.name}; existing students will keep their original sessions and records.`;
     if (mutation.current || !window.confirm(message)) return;
     mutation.current = true; setSaving(true); setError(""); setSuccess("");
-    try { await api.post(`/admin/academic-sessions/${session.id}/${action}`, action === "activate" ? undefined : { confirmed: true, sessionName: session.name }); await load(); setSuccess(action === "close" ? `${session.name} is closed. Its students and historical records are preserved.` : `${session.name} is now active. The previous active session is closed.`); }
+    try {
+      await api.post(`/admin/academic-sessions/${session.id}/${action}`, action === "activate" ? undefined : { confirmed: true, sessionName: session.name });
+      await load();
+      if (action === "activate" || action === "reopen") {
+        window.localStorage?.setItem("ims:selected-academic-session", String(session.id));
+        window.dispatchEvent(new CustomEvent("ims:academic-session-changed", { detail: session.id }));
+      } else if (action === "close") {
+        const fallback = sessions.find(s => s.id !== session.id)?.id;
+        if (fallback) {
+          window.localStorage?.setItem("ims:selected-academic-session", String(fallback));
+          window.dispatchEvent(new CustomEvent("ims:academic-session-changed", { detail: fallback }));
+        }
+      }
+      setSuccess(action === "close" ? `${session.name} is closed. Its students and historical records are preserved.` : `${session.name} is now active. The previous active session is closed.`);
+    }
     catch (failure) { setError((failure as { response?: { data?: { message?: string } } }).response?.data?.message || "Session could not be updated. Refresh and try again."); }
     finally { mutation.current = false; setSaving(false); }
   }

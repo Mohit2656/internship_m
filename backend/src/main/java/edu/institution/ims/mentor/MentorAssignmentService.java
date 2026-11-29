@@ -18,6 +18,8 @@ public class MentorAssignmentService {
     private final MentorProfileRepository mentors;
     private final MentorStudentAssignmentRepository assignments;
     private final MentorAccountService mentorAccounts;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
 
     public MentorAssignmentService(UserRepository users, MentorProfileRepository mentors,
             MentorStudentAssignmentRepository assignments, MentorAccountService mentorAccounts) {
@@ -29,9 +31,21 @@ public class MentorAssignmentService {
 
     @Transactional(readOnly = true)
     public MentorAssignmentWorkspaceResponse workspace(Long mentorUserId) {
+        return workspace(mentorUserId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public MentorAssignmentWorkspaceResponse workspace(Long mentorUserId, Long sessionId) {
         MentorProfile mentor = requireMentor(mentorUserId);
-        List<User> students = users.findAllByRoleOrderByEmailAsc(Role.STUDENT).stream().filter(User::isActive).toList();
-        List<MentorStudentAssignment> activeAssignments = assignments.findAllByActiveTrue().stream().filter(a->a.getStudent().isActive()).toList();
+        Long targetSession = sessionId != null ? sessionId : (sessions != null ? sessions.activeId() : null);
+        List<User> students = users.findAllByRoleOrderByEmailAsc(Role.STUDENT).stream()
+                .filter(User::isActive)
+                .filter(s -> targetSession == null || java.util.Objects.equals(s.getAcademicSessionId(), targetSession))
+                .toList();
+        List<MentorStudentAssignment> activeAssignments = assignments.findAllByActiveTrue().stream()
+                .filter(a -> a.getStudent().isActive())
+                .filter(a -> targetSession == null || java.util.Objects.equals(a.getStudent().getAcademicSessionId(), targetSession))
+                .toList();
         Map<Long, MentorStudentAssignment> byStudent = activeAssignments.stream()
                 .collect(Collectors.toMap(a -> a.getStudent().getId(), Function.identity()));
         Map<Long, String> mentorNames = mentors.findAllByOrderByNameAsc().stream()

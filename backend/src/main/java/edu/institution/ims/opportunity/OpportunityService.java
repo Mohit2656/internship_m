@@ -19,6 +19,8 @@ public class OpportunityService {
     private final SkillNormalizer normalizer;
     private final NotificationService notifications;
     private final OpportunityMatchingService matching;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
 
     public OpportunityService(OpportunityRepository opportunities, OpportunitySkillRepository skills,
             UserRepository users, SkillNormalizer normalizer, NotificationService notifications, OpportunityMatchingService matching) {
@@ -32,14 +34,21 @@ public class OpportunityService {
         validateRequest(request);
         User creator = users.findById(principal.id()).filter(user -> user.getRole() == Role.ADMIN)
                 .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "ADMIN_REQUIRED", "Only the III Cell Incharge can manage opportunities"));
-        Opportunity opportunity = opportunities.saveAndFlush(new Opportunity(creator, request));
+        Long currentSession = sessions != null ? sessions.activeId() : null;
+        Opportunity opportunity = opportunities.saveAndFlush(new Opportunity(creator, request, currentSession));
         replaceSkills(opportunity, request);
         return response(opportunity);
     }
 
     @Transactional(readOnly = true)
     public List<OpportunityResponse> list() {
-        return opportunities.findAllByOrderByUpdatedAtDesc().stream().map(this::response).toList();
+        return list(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpportunityResponse> list(Long sessionId) {
+        Long targetSession = sessionId != null ? sessionId : (sessions != null ? sessions.activeId() : null);
+        return opportunities.findBySessionOrderByUpdatedAtDesc(targetSession).stream().map(this::response).toList();
     }
 
     @Transactional(readOnly = true)

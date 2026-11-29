@@ -13,7 +13,13 @@ import java.util.List;
 public class AdminMentorAccountController {
     private final MentorAccountService service;
     public AdminMentorAccountController(MentorAccountService service) { this.service = service; }
-    @GetMapping public List<MentorAccountResponse> list() { return service.list(); }
+    @GetMapping
+    public List<MentorAccountResponse> list(
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) Long academicSessionId) {
+        Long target = sessionId != null ? sessionId : academicSessionId;
+        return service.list(target);
+    }
     @PostMapping @ResponseStatus(HttpStatus.CREATED) public MentorAccountResponse create(@Valid @RequestBody MentorAccountRequest request) { return service.create(request); }
     @DeleteMapping("/{userId}")
     @PreAuthorize("hasRole('ADMIN')")

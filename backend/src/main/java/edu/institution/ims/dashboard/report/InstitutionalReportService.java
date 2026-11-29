@@ -360,6 +360,12 @@ public class InstitutionalReportService {
         var options = options(user);
         Map<String, String> filters = request.filters() == null ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(request.filters());
+        if (filters.containsKey("sessionId")) {
+            String sessVal = filters.remove("sessionId");
+            if (!filters.containsKey("academicSessionId") && sessVal != null && !sessVal.isBlank()) {
+                filters.put("academicSessionId", sessVal);
+            }
+        }
         for (var entry : filters.entrySet()) {
             var f = options.filters().stream().filter(v -> v.id().equals(entry.getKey())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Unsupported report filter: " + entry.getKey()));
