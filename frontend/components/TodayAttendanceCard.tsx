@@ -322,9 +322,14 @@ export function TodayAttendanceCard({
     stopCamera(); setError(""); setAiError(""); setFlowOpen(true); setPhoto(null);
     setAiSession(null); setAiState(null); aiPassedRef.current = false;
     setCameraStatus("Preparing server challenge…");
+    if (typeof window !== "undefined" && window.isSecureContext === false) {
+      setCameraStatus("Secure connection required");
+      setError("Camera access is blocked on non-HTTPS URLs. Open the app over HTTPS (or localhost), or switch to Upload Geotagged Photo.");
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraStatus("No camera detected");
-      setError("Camera access is unavailable. Open the application at http://localhost:3000 in a supported browser.");
+      setError("Camera access is unavailable in this browser. Enable camera access or switch to Upload Geotagged Photo.");
       return;
     }
     try {
@@ -439,7 +444,14 @@ export function TodayAttendanceCard({
         } else if (sample) {
           setLocationNotice(`Reported GPS accuracy: ${accuracyDescription(sample.accuracy)}; required: ${displayedGpsAccuracyLimit(maximum!)} m or better. Move outdoors or near a window, enable precise device location, and retry GPS capture. A phone with GPS may provide a better reading. Submitting this reading will require location review; attendance and liveness rules are unchanged.`);
         } else {
-          const detail = reason === "PERMISSION_DENIED" ? "Location permission was denied. Allow precise location in browser/device settings" : reason === "TIMEOUT" ? "Location capture timed out. Move somewhere with a clearer GPS signal" : "Your device location is unavailable. Check location services";
+          const insecure = typeof window !== "undefined" && window.isSecureContext === false;
+          const detail = insecure
+            ? "Device location requires an HTTPS connection (or localhost) in mobile/desktop browsers"
+            : reason === "PERMISSION_DENIED"
+              ? "Location permission was denied. Allow precise location in browser/device settings"
+              : reason === "TIMEOUT"
+                ? "Location capture timed out. Move somewhere with a clearer GPS signal"
+                : "Your device location is unavailable. Check location services";
           setLocationNotice(`Submission location is required. ${detail}, then retry capture.`);
         }
       }
@@ -575,16 +587,12 @@ export function TodayAttendanceCard({
     if (summary.length < 20 || summary.length > 1000) {
       setError("Daily work summary must contain between 20 and 1000 characters."); return;
     }
-    if (!submissionLocation || !validSubmissionCoordinates(submissionLocation.latitude, submissionLocation.longitude)) {
-      setError("Capture your submission location before submitting attendance."); return;
-    }
     setSubmitting(true); setError("");
     const submittedAt = new Date().toISOString();
     const form = new FormData();
     form.append("photo", photo, "attendance-capture.jpg");
     form.append("submittedAt", submittedAt);
     appendAiEvidence(form);
-    appendSubmissionLocation(form);
     form.append("dailyWorkSummary", summary);
     if(internshipId) form.append("internshipId",String(internshipId));
     try {
@@ -593,12 +601,6 @@ export function TodayAttendanceCard({
         params: {
           ...(internshipId ? { internshipId } : {}),
           dailyWorkSummary: summary,
-          ...(submissionLocation ? {
-            latitude: submissionLocation.latitude,
-            longitude: submissionLocation.longitude,
-            ...(Number.isFinite(submissionLocation.accuracy) && submissionLocation.accuracy >= 0 ? { accuracy: submissionLocation.accuracy } : {}),
-            ...(submissionLocation.capturedAt ? { locationCapturedAt: submissionLocation.capturedAt } : {})
-          } : {}),
           submittedAt,
         },
       });
@@ -648,7 +650,7 @@ export function TodayAttendanceCard({
   const isHybrid = policy?.internshipMode === "HYBRID";
   const effectiveWorkMode: "OFFICE" | "REMOTE" = isHybrid
     ? (hybridWorkChoice ?? (policy?.todayWorkMode === "REMOTE" ? "REMOTE" : "OFFICE"))
-    : (policy?.internshipMode === "ONLINE" || policy?.todayWorkMode === "REMOTE" ? "REMOTE" : "OFFICE");
+    : (policy?.internshipMode === "ONLINE" || policy?.todayWorkMode === "REMOTE" || policy?.verificationMethod === "REMOTE" ? "REMOTE" : "OFFICE");
   const physical = effectiveWorkMode === "OFFICE";
   const remote = effectiveWorkMode === "REMOTE";
   const poorAccuracy = Boolean(submissionLocation && !remote && typeof policy?.maxGpsAccuracyMeters === "number" && !usableAccuracy(submissionLocation.accuracy, policy.maxGpsAccuracyMeters));
@@ -913,14 +915,18 @@ export function TodayAttendanceCard({
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${photo || uploadedPhotoFile ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-600"}`}>2</span>
                 {remote ? "Photo & Work Activity" : "Photo / Geotag"}
               </span>
-              <span className="text-slate-300">→</span>
-              <span className={`flex items-center gap-1.5 ${hasValidLocation || uploadedPhotoFile ? "text-blue-700" : "text-slate-500"}`}>
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${hasValidLocation || uploadedPhotoFile ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-600"}`}>3</span>
-                Location Check
-              </span>
+              {!remote && (
+                <>
+                  <span className="text-slate-300">→</span>
+                  <span className={`flex items-center gap-1.5 ${hasValidLocation || uploadedPhotoFile ? "text-blue-700" : "text-slate-500"}`}>
+                    <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${hasValidLocation || uploadedPhotoFile ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-600"}`}>3</span>
+                    Location Check
+                  </span>
+                </>
+              )}
               <span className="text-slate-300">→</span>
               <span className="flex items-center gap-1.5 text-slate-500">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-600 text-[10px]">4</span>
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-600 text-[10px]">{remote ? 3 : 4}</span>
                 Submit
               </span>
             </div>
@@ -938,33 +944,42 @@ export function TodayAttendanceCard({
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
+                  aria-pressed={effectiveWorkMode === "OFFICE"}
+                  data-button-variant={effectiveWorkMode === "OFFICE" ? undefined : "outline"}
                   onClick={() => {
                     setHybridWorkChoice("OFFICE");
                     if (attendanceMode === "camera" && !photo) void startCamera();
                   }}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
-                    effectiveWorkMode === "OFFICE"
-                      ? "bg-blue-700 text-white border-blue-700 shadow-xs"
-                      : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                  }`}
+                  className="inline-flex items-center gap-2 text-xs font-semibold"
                 >
-                  <span>🏢</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+                    <path d="M3 21h18" />
+                    <path d="M5 21V7l8-4v18" />
+                    <path d="M19 21V11l-6-4" />
+                    <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+                  </svg>
                   <span>Office Reporting (Workplace Geofence)</span>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={effectiveWorkMode === "REMOTE"}
+                  data-button-variant={effectiveWorkMode === "REMOTE" ? undefined : "outline"}
                   onClick={() => {
                     setHybridWorkChoice("REMOTE");
                     setAttendanceMode("camera");
+                    locationCaptureRef.current?.cancel();
+                    locationRequestRef.current += 1;
+                    setSubmissionLocation(null);
+                    setLocationNotice("");
+                    setLocating(false);
                     if (!photo) void startCamera();
                   }}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all border ${
-                    effectiveWorkMode === "REMOTE"
-                      ? "bg-blue-700 text-white border-blue-700 shadow-xs"
-                      : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
-                  }`}
+                  className="inline-flex items-center gap-2 text-xs font-semibold"
                 >
-                  <span>💻</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+                    <rect x="3" y="4" width="18" height="12" rx="2" />
+                    <path d="M2 20h20" />
+                  </svg>
                   <span>Online / Remote (Work Summary Required)</span>
                 </button>
               </div>
@@ -980,17 +995,30 @@ export function TodayAttendanceCard({
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
+                  aria-pressed={attendanceMode === "camera"}
+                  data-button-variant={attendanceMode === "camera" ? undefined : "outline"}
                   onClick={() => { setAttendanceMode("camera"); if (!photo) void startCamera(); }}
-                  className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${attendanceMode === "camera" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"}`}
+                  className="inline-flex items-center gap-2 text-xs font-semibold"
                 >
-                  📸 Take Live Photo (Camera + Face Check)
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
+                    <circle cx="12" cy="13" r="3" />
+                  </svg>
+                  <span>Take Live Photo (Camera + Face Check)</span>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={attendanceMode === "upload"}
+                  data-button-variant={attendanceMode === "upload" ? undefined : "outline"}
                   onClick={() => { setAttendanceMode("upload"); stopCamera(); }}
-                  className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${attendanceMode === "upload" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"}`}
+                  className="inline-flex items-center gap-2 text-xs font-semibold"
                 >
-                  📁 Upload Geotagged Photo (Cross-checks Photo GPS Location)
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span>Upload Geotagged Photo (Cross-checks Photo GPS Location)</span>
                 </button>
               </div>
             </div>
@@ -1000,7 +1028,7 @@ export function TodayAttendanceCard({
           <div className="space-y-4">
             <div className="rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
               <p className="font-bold">Photo Upload & Metadata Verification</p>
-              <p className="mt-1">Select an original photo taken today at your approved workplace. Supported formats: JPEG, PNG, HEIC/HEIF.</p>
+              <p className="mt-1">Select an original photo taken today at your approved workplace. Supported formats: JPEG, PNG, HEIC/HEIF (max 20 MB).</p>
               <p className="mt-1 text-xs text-blue-800">The server verifies the photo&apos;s original capture date, time, and GPS coordinates against your workplace geofence. The image file is not stored.</p>
             </div>
 
@@ -1067,7 +1095,7 @@ export function TodayAttendanceCard({
             </div>
             {!photo && aiSession && <div className="mt-4 max-w-xl rounded-xl border border-slate-200 bg-white p-4 text-sm"><p className="font-semibold">Liveness challenge: {challengeLabel(aiSession.challenge)}</p><div className="mt-3 grid gap-2 sm:grid-cols-3"><span>{aiState?.faceDetected ? "✓" : "○"} Face detected</span><span>{aiState?.singleFace && aiState.qualityPassed ? "✓" : "○"} Face positioned</span><span>{aiState?.livenessPassed ? "✓" : "○"} Liveness confirmed</span></div><p className="mt-3 text-slate-600">{aiState?.guidance ?? "Loading face analysis…"}</p></div>}
             {aiError && <p role="alert" className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">{aiError}</p>}
-            {!loading && !submitted && policy && photo && (
+            {!loading && !submitted && !remote && policy && photo && (
               <div className="mt-4 text-sm text-slate-600">
                 {hasValidLocation ? (
                   <>
@@ -1076,7 +1104,7 @@ export function TodayAttendanceCard({
                   </>
                 ) : (
                   <>
-                    <p className="mt-1">Location is required to submit attendance.{!remote && typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${displayedGpsAccuracyLimit(policy.maxGpsAccuracyMeters)} m or better.`}</p>
+                    <p className="mt-1">Location is required to submit attendance.{typeof policy?.maxGpsAccuracyMeters === "number" && ` Required GPS accuracy: ${displayedGpsAccuracyLimit(policy.maxGpsAccuracyMeters)} m or better.`}</p>
                     {locationNotice && <p role={poorAccuracy ? "alert" : "status"} className={`mt-2 ${poorAccuracy ? "text-amber-800" : "font-medium text-red-700"}`}>{locationNotice}</p>}
                   </>
                 )}
@@ -1105,7 +1133,7 @@ export function TodayAttendanceCard({
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {photo ? (
-                !hasValidLocation ? (
+                !remote && !hasValidLocation ? (
                   <>
                     <button
                       type="button"
@@ -1124,8 +1152,7 @@ export function TodayAttendanceCard({
                         windowClosed ||
                         !attendanceSubmissionOpen(today) ||
                         submitting ||
-                        locating ||
-                        !submissionLocation ||
+                        (!remote && (locating || !submissionLocation)) ||
                         (remote && dailyWorkSummary.trim().length < 20)
                       }
                       onClick={() => void (remote ? submitRemote() : submitPhysical())}

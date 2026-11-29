@@ -24,7 +24,7 @@ public class PhotoMetadataExtractor {
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "heic", "heif");
     private final long maxSizeBytes;
 
-    public PhotoMetadataExtractor(@Value("${app.attendance.max-image-size-bytes:10485760}") long maxSizeBytes) {
+    public PhotoMetadataExtractor(@Value("${app.attendance.max-image-size-bytes:30971520}") long maxSizeBytes) {
         this.maxSizeBytes = maxSizeBytes;
     }
 
