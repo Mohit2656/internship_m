@@ -285,20 +285,20 @@ export function InternshipLocationManager({
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Latitude</p>
                 <p className="mt-1 text-sm font-bold text-slate-900 font-mono">
                   {location.latitude != null ? Number(location.latitude).toFixed(6) : "—"}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Longitude</p>
                 <p className="mt-1 text-sm font-bold text-slate-900 font-mono">
                   {location.longitude != null ? Number(location.longitude).toFixed(6) : "—"}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="col-span-2 min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:col-span-1">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Attendance Geofence Radius</p>
                 <p className="mt-1 text-sm font-bold text-slate-900">
                   {location.geofenceRadiusMeters ?? 200} meters

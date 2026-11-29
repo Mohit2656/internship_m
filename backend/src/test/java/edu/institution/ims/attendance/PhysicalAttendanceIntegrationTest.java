@@ -119,13 +119,13 @@ class PhysicalAttendanceIntegrationTest {
         mvc.perform(multipart("/api/v1/student/attendance/today/physical").file(photo())
                         .file(aiEvidence(session, 1, true, true))
                         .param("latitude", "18.520400").param("longitude", "73.856700")
-                        .param("accuracy", "206").param("locationCapturedAt", NOW.toString()).cookie(session))
+                        .param("accuracy", "1200").param("locationCapturedAt", NOW.toString()).cookie(session))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.attendanceResult").value("PENDING_MENTOR_REVIEW"))
                 .andExpect(jsonPath("$.verificationStatus").value("VERIFIED"))
                 .andExpect(jsonPath("$.livenessStatus").value("VERIFIED"))
                 .andExpect(jsonPath("$.evidence.verificationReason").value("EDGE_AI_VERIFIED"))
-                .andExpect(jsonPath("$.evidence.gpsAccuracyMeters").value(206))
+                .andExpect(jsonPath("$.evidence.gpsAccuracyMeters").value(1200))
                 .andExpect(jsonPath("$.evidence.locationCheckPassed").value(false))
                 .andExpect(jsonPath("$.evidence.locationVerificationStatus").value("INSUFFICIENT_ACCURACY"))
                 .andExpect(jsonPath("$.evidence.distanceMeters").value(0))
@@ -136,13 +136,13 @@ class PhysicalAttendanceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].todayAttendance.attendanceResult").value("PENDING_MENTOR_REVIEW"))
                 .andExpect(jsonPath("$[0].todayAttendance.livenessStatus").value("VERIFIED"))
-                .andExpect(jsonPath("$[0].todayAttendance.evidence.gpsAccuracyMeters").value(206))
+                .andExpect(jsonPath("$[0].todayAttendance.evidence.gpsAccuracyMeters").value(1200))
                 .andExpect(jsonPath("$[0].todayAttendance.evidence.verificationReason").value("EDGE_AI_VERIFIED"));
         assertThat(evidence.findAll()).hasSize(1);
         assertThat(evidence.findAll().get(0).isCameraCaptureUsed()).isTrue();
         String gpsLog = output.getAll().lines().filter(line -> line.contains("Attendance GPS reportedAccuracyMeters="))
                 .collect(java.util.stream.Collectors.joining("\n"));
-        assertThat(gpsLog).contains("reportedAccuracyMeters=206", "maxAccuracyMeters=200", "result=INSUFFICIENT_ACCURACY")
+        assertThat(gpsLog).contains("reportedAccuracyMeters=1200", "maxAccuracyMeters=1000", "result=INSUFFICIENT_ACCURACY")
                 .doesNotContain(verifiedStudent.getEmail(), "18.5204", "73.8567", "ims_auth");
     }
 
@@ -227,7 +227,7 @@ class PhysicalAttendanceIntegrationTest {
         saveLocation(pendingStudent, false);
 
         submitPhysical(outsideStudent, "StudentPassword!22", "18.540400", "73.856700", "10");
-        submitPhysical(inaccurateStudent, "StudentPassword!23", "18.520400", "73.856700", "500");
+        submitPhysical(inaccurateStudent, "StudentPassword!23", "18.520400", "73.856700", "1500");
         submitWithoutGps(noGpsStudent, "StudentPassword!24");
         Cookie pendingSession = loginCookie(pendingStudent.getEmail(), "StudentPassword!25");
         mvc.perform(multipart("/api/v1/student/attendance/today/physical").file(photo())
@@ -280,15 +280,15 @@ class PhysicalAttendanceIntegrationTest {
         saveLocation(verifiedStudent, true);
         Cookie session = loginCookie(verifiedStudent.getEmail(), "StudentPassword!21");
         mvc.perform(get("/api/v1/student/attendance/today/policy").cookie(session))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.maxGpsAccuracyMeters").value(200));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.maxGpsAccuracyMeters").value(1000));
         mvc.perform(multipart("/api/v1/student/attendance/today/physical").file(photo())
                 .file(aiEvidence(session, 1, true, true)).param("latitude", "18.5204").param("longitude", "73.8567")
-                .param("accuracy", "115").param("locationCapturedAt", NOW.toString())
+                .param("accuracy", "850").param("locationCapturedAt", NOW.toString())
                 .param("studentId", outsideStudent.getId().toString()).cookie(session))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.evidence.locationVerificationStatus").value("VERIFIED"))
             .andExpect(jsonPath("$.evidence.distanceMeters").value(0))
             .andExpect(jsonPath("$.evidence.locationCheckPassed").value(true))
-            .andExpect(jsonPath("$.evidence.gpsAccuracyMeters").value(115))
+            .andExpect(jsonPath("$.evidence.gpsAccuracyMeters").value(850))
             .andExpect(jsonPath("$.evidence.workplaceRevision").value(1))
             .andExpect(jsonPath("$.evidence.locationCapturedAt").value(NOW.toString()))
             .andExpect(jsonPath("$.livenessStatus").value("VERIFIED"));

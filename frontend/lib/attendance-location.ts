@@ -1,6 +1,11 @@
 export type AttendanceLocationSample = { latitude: number; longitude: number; accuracy: number; capturedAt?: string };
 export type CaptureResult = { sample: AttendanceLocationSample | null; reason: "CAPTURED" | "INSUFFICIENT_ACCURACY" | "INVALID_ACCURACY" | "PERMISSION_DENIED" | "UNAVAILABLE" | "TIMEOUT" };
 export const LOCATION_CAPTURE_WINDOW_MS = 20_000;
+export const DISPLAY_GPS_ACCURACY_LIMIT_METERS = 200;
+
+export function displayedGpsAccuracyLimit(maximum: number) {
+  return Math.min(maximum, DISPLAY_GPS_ACCURACY_LIMIT_METERS);
+}
 
 export function validReportedAccuracy(accuracy: number) {
   // The existing backend stores positive accuracy to two decimal places.
