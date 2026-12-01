@@ -9,11 +9,13 @@ public record CompensationStatsResponse(
         BigDecimal highestStipend,
         BigDecimal lowestStipend,
         long ppoStudentsCount,
+        long ppoOffersCount,
         BigDecimal totalPpoPackage,
         BigDecimal highestPpoPackage,
         BigDecimal lowestPpoPackage,
         BigDecimal averagePpoPackage,
         long stipendStudentsCount,
+        long paidInternshipsCount,
         long totalStudentsInSession,
         Map<String, List<ChartSlice>> chartDistributions
 ) {

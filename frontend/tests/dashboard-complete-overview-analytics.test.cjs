@@ -7,12 +7,10 @@ test("Overview Page: Every statistical card has detailed table and pie chart int
   const file = path.resolve(__dirname, "../app/admin/dashboard/page.tsx");
   const content = fs.readFileSync(file, "utf8");
 
-  // Verify all sections exist in exact sequence
+  // Verify all active sections exist in exact sequence
   const sections = [
     'Section title="Student overview"',
     'Section title="Internship progress"',
-    'Section title="Students requiring attention"',
-    'Section title="Lifecycle progress"',
     'Section title="Internship source"',
     'Section title="Company type"',
     'Section title="Internship mode"',
@@ -22,6 +20,9 @@ test("Overview Page: Every statistical card has detailed table and pie chart int
   for (const s of sections) {
     assert.ok(content.includes(s), `Missing section: ${s}`);
   }
+  assert.ok(!content.includes('Section title="Students requiring attention"'), "Students requiring attention must be removed");
+  assert.ok(!content.includes('Section title="Lifecycle progress"'), "Lifecycle progress must be removed");
+  assert.ok(content.includes("Total internships"), "Internship outcomes must include Total internships card");
   assert.ok(content.includes('Companies by student count'), 'Missing section: Companies by student count');
 
   // Verify OverviewDetailedTable is integrated across the dashboard

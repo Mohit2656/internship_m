@@ -3,39 +3,33 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-test("III Cell Incharge Dashboard: Institutional overview sections appear in exact sequence without redundant buttons", () => {
+test("III Cell Incharge Dashboard: Institutional overview sections appear in exact sequence without redundant sections", () => {
   const file = path.resolve(__dirname, "../app/admin/dashboard/page.tsx");
   const content = fs.readFileSync(file, "utf8");
 
   // Verify the exact remaining sections appear in order:
   // 1. Student Overview
   // 2. Internship Progress
-  // 3. Students Requiring Attention
-  // 4. Lifecycle Progress
-  // 5. Internship Source
-  // 6. Company Type
-  // 7. Internship Mode
-  // 8. Internship Outcomes
-  // 9. Top Companies by Student Count
+  // 3. Internship Source
+  // 4. Company Type
+  // 5. Internship Mode
+  // 6. Internship Outcomes
+  // 7. Companies by Student Count
   const s1 = content.indexOf('Section title="Student overview"');
   const s2 = content.indexOf('Section title="Internship progress"');
-  const s3 = content.indexOf('Section title="Students requiring attention"');
-  const s4 = content.indexOf('Section title="Lifecycle progress"');
-  const s5 = content.indexOf('Section title="Internship source"');
-  const s6 = content.indexOf('Section title="Company type"');
-  const s7 = content.indexOf('Section title="Internship mode"');
-  const s8 = content.indexOf('Section title="Internship outcomes"');
-  const s9 = content.indexOf('Section title="Top companies by student count"');
+  const s3 = content.indexOf('Section title="Internship source"');
+  const s4 = content.indexOf('Section title="Company type"');
+  const s5 = content.indexOf('Section title="Internship mode"');
+  const s6 = content.indexOf('Section title="Internship outcomes"');
+  const s7 = content.indexOf('Section title="Companies by student count"');
 
   assert.ok(s1 !== -1, "Section 1: Student overview must be present");
   assert.ok(s2 !== -1, "Section 2: Internship progress must be present");
-  assert.ok(s3 !== -1, "Section 3: Students requiring attention must be present");
-  assert.ok(s4 !== -1, "Section 4: Lifecycle progress must be present");
-  assert.ok(s5 !== -1, "Section 5: Internship source must be present");
-  assert.ok(s6 !== -1, "Section 6: Company type must be present");
-  assert.ok(s7 !== -1, "Section 7: Internship mode must be present");
-  assert.ok(s8 !== -1, "Section 8: Internship outcomes must be present");
-  assert.ok(s9 !== -1, "Section 9: Top companies by student count must be present");
+  assert.ok(s3 !== -1, "Section 3: Internship source must be present");
+  assert.ok(s4 !== -1, "Section 4: Company type must be present");
+  assert.ok(s5 !== -1, "Section 5: Internship mode must be present");
+  assert.ok(s6 !== -1, "Section 6: Internship outcomes must be present");
+  assert.ok(s7 !== -1, "Section 7: Companies by student count must be present");
 
   assert.ok(s1 < s2, "Section 1 must precede Section 2");
   assert.ok(s2 < s3, "Section 2 must precede Section 3");
@@ -43,15 +37,19 @@ test("III Cell Incharge Dashboard: Institutional overview sections appear in exa
   assert.ok(s4 < s5, "Section 4 must precede Section 5");
   assert.ok(s5 < s6, "Section 5 must precede Section 6");
   assert.ok(s6 < s7, "Section 6 must precede Section 7");
-  assert.ok(s7 < s8, "Section 7 must precede Section 8");
-  assert.ok(s8 < s9, "Section 8 must precede Section 9");
+
+  // Removed redundant sections and cards
+  assert.ok(!content.includes('Section title="Students requiring attention"'), "Students requiring attention section must be removed");
+  assert.ok(!content.includes('Section title="Lifecycle progress"'), "Lifecycle progress section must be removed");
+  assert.ok(!content.includes("Documents pending"), "Documents pending card must be removed");
+  assert.ok(!content.includes("Documents complete"), "Documents complete card must be removed");
+  assert.ok(!content.includes("Registration complete"), "Registration complete card must be removed");
 
   // Redundant buttons / detailed panels removed from Home
   assert.ok(!content.includes("Open student directory"), "Redundant 'Open student directory' button must be removed from Home");
   assert.ok(!content.includes("<CompletionStatistics"), "Redundant detailed CompletionStatistics panel must be removed from Home");
 
-  // Interactive cards & rows use button semantics and DashboardStudentList
-  assert.ok(content.includes("DashboardStudentList"), "Must use DashboardStudentList component");
+  // Interactive cards & rows use button semantics
   assert.ok(content.includes("overview-summary-card"), "Uses overview-summary-card class");
   assert.ok(content.includes("dashboard-interactive-btn"), "Uses dashboard-interactive-btn class");
 
