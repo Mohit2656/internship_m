@@ -105,17 +105,14 @@ class DashboardIntegrationTest {
         secure(student1, "SELF");
         completeDocuments(student1);
         confirmDiary(student1);
-        createDetails(student1, "Alpha Tech", "IT", "OFFICE_REPORTING", 25000, true);
+        createDetails(student1, "Alpha Tech", "IT", "OFFICE_REPORTING", 25000, true, 1500000.00);
 
         Cookie student2 = student("stipend2@example.edu", "Stipend2");
         completeProfile(student2, "S2");
         secure(student2, "CDC");
         completeDocuments(student2);
         confirmDiary(student2);
-        createDetails(student2, "Beta Corp", "CORE", "HYBRID", 10000, false);
-
-        // Update student1 internship details to have ppo_package
-        jdbc.update("update internship_details set ppo_package = 1500000.00 where company_name = 'Alpha Tech'");
+        createDetails(student2, "Beta Corp", "CORE", "HYBRID", 10000, false, null);
 
         mvc.perform(get("/api/v1/admin/dashboard/compensation-stats").param("sessionId", String.valueOf(sessionId)).cookie(adminCookie))
                 .andExpect(status().isOk())
@@ -144,7 +141,8 @@ class DashboardIntegrationTest {
     private void secure(Cookie cookie, String source) throws Exception { mvc.perform(post("/api/v1/student/internship-onboarding/secure").cookie(cookie)).andExpect(status().isCreated()); mvc.perform(put("/api/v1/student/internship-onboarding/source").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content("{\"source\":\"" + source + "\"}")).andExpect(status().isOk()); }
     private void completeDocuments(Cookie cookie) throws Exception { for (DocumentType type : DocumentType.values()) mvc.perform(multipart("/api/v1/student/internship-onboarding/documents/{type}", type).file(pdf(type.name() + ".pdf")).cookie(cookie)).andExpect(status().isOk()); }
     private void confirmDiary(Cookie cookie) throws Exception { mvc.perform(post("/api/v1/student/internship-onboarding/diary/confirm").cookie(cookie)).andExpect(status().isOk()); }
-    private void createDetails(Cookie cookie, String company, String companyType, String mode, int stipend, boolean fullTime) throws Exception { Map<String,Object> body = details(company); body.put("companyType", companyType); body.put("internshipMode", mode); body.put("stipendPerMonth", stipend); body.put("fullTimeEmploymentOffered", fullTime); if ("OTHER".equals(companyType)) body.put("otherCompanyType", "Research"); mvc.perform(post("/api/v1/student/internship").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().isCreated()); }
+    private void createDetails(Cookie cookie, String company, String companyType, String mode, int stipend, boolean fullTime) throws Exception { createDetails(cookie, company, companyType, mode, stipend, fullTime, null); }
+    private void createDetails(Cookie cookie, String company, String companyType, String mode, int stipend, boolean fullTime, Double ppoPackage) throws Exception { Map<String,Object> body = details(company); body.put("companyType", companyType); body.put("internshipMode", mode); body.put("stipendPerMonth", stipend); body.put("fullTimeEmploymentOffered", fullTime); if (ppoPackage != null) body.put("ppoPackage", ppoPackage); if ("OTHER".equals(companyType)) body.put("otherCompanyType", "Research"); mvc.perform(post("/api/v1/student/internship").cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andExpect(status().isCreated()); }
     private MockMultipartFile pdf(String name) { return new MockMultipartFile("file", name, "application/pdf", "%PDF-1.4\n%%EOF".getBytes()); }
     private Map<String,Object> details(String company) { Map<String,Object> body = new LinkedHashMap<>(); body.put("companyName", company); body.put("companyType", "IT"); body.put("otherCompanyType", "ignored"); body.put("companyAddress", "100 Industry Road, Chandigarh"); body.put("companyPhone", "+91 172 555 0100"); body.put("industrySupervisorName", "Industry Supervisor"); body.put("industrySupervisorDesignation", "Engineering Manager"); body.put("industrySupervisorContact", "+91 98765 40100"); body.put("durationMonths", 6); body.put("startDate", "2027-01-01"); body.put("endDate", "2027-06-30"); body.put("totalWeeks", 26); body.put("internshipMode", "HYBRID"); body.put("stipendPerMonth", 15000); body.put("fullTimeEmploymentOffered", true); return body; }
     private Map<String,Object> profile(String suffix) { Map<String,Object> p = new LinkedHashMap<>(); p.put("studentName", "Student " + suffix); p.put("branch", "COMPUTER_ENGINEERING_A"); p.put("uid", "UID-" + suffix); p.put("rollNumber", "ROLL-" + suffix); p.put("permanentAddress", "Permanent address"); p.put("currentAddress", ""); p.put("personalEmail", suffix.toLowerCase() + "@example.com"); p.put("instituteEmail", suffix.toLowerCase() + "@college.edu"); p.put("phoneNumber", "+91 98765 43210"); p.put("guardianName", "Guardian"); p.put("guardianContact", "+91 98765 43211"); p.put("emergencyContact", "+91 98765 43212"); p.put("bloodGroup", "O+"); p.put("aadhaarNumber", "123456789012"); p.put("facultyMentorName", "Faculty Mentor"); p.put("facultyMentorContact", "+91 98765 43213"); p.put("internshipCoordinatorName", "Internship Coordinator"); p.put("internshipCoordinatorContact", "+91 98765 43214"); p.put("cdcCoordinatorName", "CDC Coordinator"); p.put("cdcCoordinatorContact", "+91 98765 43215"); p.put("academicYear", "2026-2027"); p.put("semester", 7); return p; }

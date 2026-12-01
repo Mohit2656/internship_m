@@ -7,7 +7,7 @@ public record InternshipDetailsResponse(Long id, Long onboardingId, int internsh
         String companyTypeLabel, String otherCompanyType, String companyAddress, String companyPhone,
         String industrySupervisorName, String industrySupervisorDesignation, String industrySupervisorContact,
         Integer durationMonths, LocalDate startDate, LocalDate endDate, Integer totalWeeks, String internshipMode,
-        String internshipModeLabel, BigDecimal stipendPerMonth, Boolean fullTimeEmploymentOffered,
+        String internshipModeLabel, BigDecimal stipendPerMonth, Boolean fullTimeEmploymentOffered, BigDecimal ppoPackage,
         Instant createdAt, Instant updatedAt, RegisteredWorkplaceRequest workplace,
         Integer workingDaysPerWeek, java.util.List<String> workingDays,
         String lifecycleStatus, Instant terminatedAt, String terminationReason,
@@ -20,7 +20,7 @@ public record InternshipDetailsResponse(Long id, Long onboardingId, int internsh
             Instant createdAt, Instant updatedAt, RegisteredWorkplaceRequest workplace) {
         this(id, onboardingId, internshipNumber, companyName, companyType, companyTypeLabel, otherCompanyType, companyAddress, companyPhone,
                 industrySupervisorName, industrySupervisorDesignation, industrySupervisorContact, durationMonths, startDate, endDate, totalWeeks,
-                internshipMode, modeLabel(internshipMode), stipendPerMonth, fullTimeEmploymentOffered, createdAt, updatedAt, workplace, 5,
+                internshipMode, modeLabel(internshipMode), stipendPerMonth, fullTimeEmploymentOffered, null, createdAt, updatedAt, workplace, 5,
                 java.util.List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
                 "ACTIVE", null, null, null, null);
     }
@@ -37,7 +37,7 @@ public record InternshipDetailsResponse(Long id, Long onboardingId, int internsh
             Integer workingDaysPerWeek, java.util.List<String> workingDays) {
         this(id, onboardingId, internshipNumber, companyName, companyType, companyTypeLabel, otherCompanyType, companyAddress, companyPhone,
                 industrySupervisorName, industrySupervisorDesignation, industrySupervisorContact, durationMonths, startDate, endDate, totalWeeks,
-                internshipMode, internshipModeLabel, stipendPerMonth, fullTimeEmploymentOffered, createdAt, updatedAt, workplace,
+                internshipMode, internshipModeLabel, stipendPerMonth, fullTimeEmploymentOffered, null, createdAt, updatedAt, workplace,
                 workingDaysPerWeek, workingDays, "ACTIVE", null, null, null, null);
     }
 

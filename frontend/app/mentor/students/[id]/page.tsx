@@ -275,6 +275,16 @@ function MentorStudentProfilePage() {
                             : "Not specified"
                         }
                       />
+                      {(activeInternship.fullTimeEmploymentOffered === true || activeInternship.ppoPackage != null) && (
+                        <Row
+                          label="PPO Annual Package (CTC)"
+                          value={
+                            activeInternship.ppoPackage != null && Number(activeInternship.ppoPackage) > 0
+                              ? `₹${Number(activeInternship.ppoPackage).toLocaleString("en-IN")} (${Number(activeInternship.ppoPackage) >= 100000 ? `₹${(Number(activeInternship.ppoPackage) / 100000).toFixed(2)} LPA` : "Per Annum"})`
+                              : "Not specified"
+                          }
+                        />
+                      )}
                       <Row
                         label="Working Schedule"
                         value={

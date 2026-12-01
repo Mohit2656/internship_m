@@ -165,8 +165,15 @@ export function InternshipDetailsView({
             {
               label: "Full-Time Employment Opportunity",
               value: details.fullTimeEmploymentOffered === true ? "Yes" : details.fullTimeEmploymentOffered === false ? "No" : "Not specified",
-              className: "sm:col-span-2",
             },
+            ...(details.fullTimeEmploymentOffered === true || details.ppoPackage != null
+              ? [{
+                  label: "PPO Annual Package (CTC)",
+                  value: details.ppoPackage != null && Number(details.ppoPackage) > 0
+                    ? `₹${Number(details.ppoPackage).toLocaleString("en-IN")} (${Number(details.ppoPackage) >= 100000 ? `₹${(Number(details.ppoPackage) / 100000).toFixed(2)} LPA` : "Per Annum"})`
+                    : "Not specified",
+                }]
+              : []),
           ]}
         />
         <Group

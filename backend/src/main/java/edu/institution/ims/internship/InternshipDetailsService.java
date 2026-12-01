@@ -120,7 +120,7 @@ public class InternshipDetailsService {
                 entity.getIndustrySupervisorDesignation(), entity.getIndustrySupervisorContact(),
                 entity.getDurationMonths(), entity.getStartDate(), entity.getEndDate(), entity.getTotalWeeks(),
                 entity.getInternshipMode(), entity.getStipendPerMonth(), entity.isFullTimeEmploymentOffered(),
-                entity.getWorkingDaysPerWeek(), entity.getWorkingDays());
+                entity.getPpoPackage(), entity.getWorkingDaysPerWeek(), entity.getWorkingDays());
         RegisteredWorkplaceRequest oldWorkplace = entity.getWorkplace() == null || entity.getWorkplace().getWorkplaceAddress() == null ? null
                 : new RegisteredWorkplaceRequest(entity.getWorkplace().getPlaceId(), entity.getWorkplace().getWorkplaceAddress(),
                         entity.getWorkplace().getLatitude(), entity.getWorkplace().getLongitude(), entity.getWorkplace().getWorkplaceName());
@@ -183,6 +183,10 @@ public class InternshipDetailsService {
         String other = clean(request.otherCompanyType());
         if (request.companyType() == CompanyType.OTHER && other == null)
             throw bad("OTHER_COMPANY_TYPE_REQUIRED", "Describe the company type when Other is selected");
+        if (Boolean.TRUE.equals(request.fullTimeEmploymentOffered()) && request.ppoPackage() != null
+                && request.ppoPackage().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            throw bad("INVALID_PPO_PACKAGE", "PPO annual package amount must be greater than zero");
+        }
         if (request.workingDays() != null && !request.workingDays().isEmpty()) {
             for (String day : request.workingDays()) {
                 try {
@@ -211,7 +215,7 @@ public class InternshipDetailsService {
                 preserveApprovedLocation || request.workplace() == null ? clean(request.companyAddress()) : request.workplace().address(), clean(request.companyPhone()), clean(request.industrySupervisorName()), clean(request.industrySupervisorDesignation()),
                 clean(request.industrySupervisorContact()), request.durationMonths(), request.startDate(), request.endDate(), weeks,
                 request.internshipMode(), request.stipendPerMonth(), request.fullTimeEmploymentOffered(),
-                workingDaysCount, workingDaysStr);
+                request.ppoPackage(), workingDaysCount, workingDaysStr);
     }
     public static InternshipDetailsResponse response(InternshipDetails entity) {
         var location = entity.getWorkplace();
@@ -226,7 +230,7 @@ public class InternshipDetailsService {
                 companyTypeLabel, entity.getOtherCompanyType(), entity.getCompanyAddress(), entity.getCompanyPhone(),
                 entity.getIndustrySupervisorName(), entity.getIndustrySupervisorDesignation(), entity.getIndustrySupervisorContact(),
                 entity.getDurationMonths(), entity.getStartDate(), entity.getEndDate(), displayWeeks(entity), modeName,
-                modeLabel, entity.getStipendPerMonth(), entity.isFullTimeEmploymentOffered(), entity.getCreatedAt(), entity.getUpdatedAt(), workplace,
+                modeLabel, entity.getStipendPerMonth(), entity.isFullTimeEmploymentOffered(), entity.getPpoPackage(), entity.getCreatedAt(), entity.getUpdatedAt(), workplace,
                 entity.getEffectiveWorkingDaysPerWeek(), entity.getWorkingDaysList(),
                 entity.getLifecycleStatus(), entity.getTerminatedAt(), entity.getTerminationReason(),
                 entity.getDeletedAt(), entity.getDeletionReason());
