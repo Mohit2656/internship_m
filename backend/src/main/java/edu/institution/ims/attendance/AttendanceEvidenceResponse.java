@@ -7,7 +7,8 @@ public record AttendanceEvidenceResponse(BigDecimal latitude, BigDecimal longitu
     String workplaceAddress, String workplacePlaceId, BigDecimal exifLatitude, BigDecimal exifLongitude,
     Instant exifTimestamp, Boolean metadataConsistent, boolean cameraCaptureUsed, String imageMediaType,
     long imageSizeBytes, String dailyWorkSummary, boolean aiLivenessPassed, boolean aiQualityPassed,
-    LocationVerificationStatus locationVerificationStatus, Instant locationCapturedAt, Long workplaceRevision) {
+    LocationVerificationStatus locationVerificationStatus, Instant locationCapturedAt, Long workplaceRevision,
+    PhotoLocationSource photoLocationSource, String ocrExtractedText, BigDecimal ocrConfidence) {
     public static AttendanceEvidenceResponse from(AttendanceEvidence e) {
         if(e == null) return null;
         boolean legacy = e.getAttendance().getVerificationBasis() == AttendanceVerificationBasis.LEGACY;
@@ -18,6 +19,7 @@ public record AttendanceEvidenceResponse(BigDecimal latitude, BigDecimal longitu
             locationVisible ? e.getLocationCheckPassed() : null,e.getVerificationReason(),locationVisible ? e.getWorkplaceAddress() : null,locationVisible ? e.getWorkplacePlaceId() : null,
             legacy ? e.getExifLatitude() : null,legacy ? e.getExifLongitude() : null,e.getExifTimestamp(),e.getMetadataConsistent(),e.isCameraCaptureUsed(),
             e.getImageMediaType(),e.getImageSizeBytes(),e.getDailyWorkSummary(),e.isAiLivenessPassed(),e.isAiQualityPassed(),
-            e.getLocationVerificationStatus(),e.getLocationCapturedAt(),e.getWorkplaceRevision());
+            e.getLocationVerificationStatus(),e.getLocationCapturedAt(),e.getWorkplaceRevision(),
+            e.getPhotoLocationSource(),e.getOcrExtractedText(),e.getOcrConfidence());
     }
 }

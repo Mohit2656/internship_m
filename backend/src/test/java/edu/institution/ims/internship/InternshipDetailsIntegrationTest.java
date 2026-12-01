@@ -192,6 +192,49 @@ class InternshipDetailsIntegrationTest {
                 .andExpect(jsonPath("$.content[0].workplaceUpdatedAt").isEmpty());
     }
 
+    @Test void studentCanSaveUpdateAndClearPpoPackageOfferAmount() throws Exception {
+        ready(studentACookie, "A", "UID-A", "a@college.edu");
+        Map<String, Object> invalidZero = internship("PPO Zero Corp");
+        invalidZero.put("fullTimeEmploymentOffered", true);
+        invalidZero.put("ppoPackage", 0);
+        mvc.perform(post("/api/v1/student/internship").cookie(studentACookie).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(invalidZero)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PPO_PACKAGE"));
+
+        Map<String, Object> invalidNegative = internship("PPO Neg Corp");
+        invalidNegative.put("fullTimeEmploymentOffered", true);
+        invalidNegative.put("ppoPackage", -50000);
+        mvc.perform(post("/api/v1/student/internship").cookie(studentACookie).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(invalidNegative)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.ppoPackage").value("PPO package cannot be negative"));
+
+        Map<String, Object> offered = internship("PPO Offer Corp");
+        offered.put("fullTimeEmploymentOffered", true);
+        offered.put("ppoPackage", 1450000.00);
+        mvc.perform(post("/api/v1/student/internship").cookie(studentACookie).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(offered)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullTimeEmploymentOffered").value(true))
+                .andExpect(jsonPath("$.ppoPackage").value(1450000.00));
+
+        offered.put("fullTimeEmploymentOffered", false);
+        offered.put("ppoPackage", 1450000.00);
+        User mentor = users.save(new User("mentor.ppo@example.edu", encoder.encode("MentorPassword!23"), Role.MENTOR, true));
+        var assignment = assignments.saveAndFlush(new edu.institution.ims.mentor.MentorStudentAssignment(mentor, studentA, admin, java.time.Instant.now()));
+        var now = clock.instant();
+        jdbc.update("insert into student_edit_permissions (student_user_id, scope, assignment_id, granted_by, granted_at, expires_at, status) values (?,?,?,?,?,?, 'ACTIVE')",
+                studentA.getId(), "INTERNSHIP_DETAILS", assignment.getId(), mentor.getId(),
+                java.sql.Timestamp.from(now), java.sql.Timestamp.from(now.plus(java.time.Duration.ofHours(24))));
+
+        mvc.perform(put("/api/v1/student/internship").cookie(studentACookie).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(offered)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullTimeEmploymentOffered").value(false))
+                .andExpect(jsonPath("$.ppoPackage").doesNotExist());
+    }
+
     @Test void studentRetrievesTheirInternship() throws Exception {
         readyAndCreate(studentACookie, "A", "UID-A", "a@college.edu", "Acme Systems");
         mvc.perform(get("/api/v1/student/internship").cookie(studentACookie)).andExpect(status().isOk())

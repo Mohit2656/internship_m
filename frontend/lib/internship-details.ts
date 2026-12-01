@@ -20,7 +20,7 @@ export type InternshipDetails = {
   otherCompanyType?: string | null; companyAddress?: string | null; companyPhone?: string | null; industrySupervisorName?: string | null;
   industrySupervisorDesignation?: string | null; industrySupervisorContact?: string | null; durationMonths?: number | null; startDate?: string | null;
   endDate?: string | null; totalWeeks?: number | null; internshipMode?: InternshipMode | null; internshipModeLabel?: string | null;
-  stipendPerMonth?: number | null; fullTimeEmploymentOffered?: boolean | null; createdAt: string; updatedAt: string;
+  stipendPerMonth?: number | null; fullTimeEmploymentOffered?: boolean | null; ppoPackage?: number | null; createdAt: string; updatedAt: string;
   workingDaysPerWeek?: number | null; workingDays?: string[] | null;
   lifecycleStatus?: string | null; terminatedAt?: string | null; terminationReason?: string | null;
   deletedAt?: string | null; deletionReason?: string | null;
@@ -31,16 +31,24 @@ export type InternshipDetailsFormData = {
   companyName: string; companyType: CompanyType | ""; otherCompanyType: string; companyAddress: string; companyPhone: string;
   industrySupervisorName: string; industrySupervisorDesignation: string; industrySupervisorContact: string;
   durationMonths: string; startDate: string; endDate: string; totalWeeks: string; internshipMode: InternshipMode | "";
-  stipendPerMonth: string; fullTimeEmploymentOffered: "" | "true" | "false";
+  stipendPerMonth: string; fullTimeEmploymentOffered: "" | "true" | "false"; ppoPackage: string;
   workingDaysPerWeek: string; workingDays: string[];
 };
 
 export const emptyInternshipDetails: InternshipDetailsFormData = {
   companyName: "", companyType: "", otherCompanyType: "", companyAddress: "", companyPhone: "",
   industrySupervisorName: "", industrySupervisorDesignation: "", industrySupervisorContact: "", durationMonths: "",
-  startDate: "", endDate: "", totalWeeks: "", internshipMode: "", stipendPerMonth: "", fullTimeEmploymentOffered: "",
+  startDate: "", endDate: "", totalWeeks: "", internshipMode: "", stipendPerMonth: "", fullTimeEmploymentOffered: "", ppoPackage: "",
   workingDaysPerWeek: "5", workingDays: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
 };
+
+export function formatPpoPackageSummary(amount: number | string | null | undefined): string | null {
+  const num = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
+  if (!Number.isFinite(num) || num <= 0) return null;
+  if (num >= 10000000) return `₹${(num / 10000000).toFixed(2)} Cr`;
+  if (num >= 100000) return `₹${(num / 100000).toFixed(2)} LPA`;
+  return `₹${num.toLocaleString("en-IN")} per annum`;
+}
 
 export function toFormData(details: InternshipDetails): InternshipDetailsFormData {
   return {
@@ -60,6 +68,7 @@ export function toFormData(details: InternshipDetails): InternshipDetailsFormDat
     internshipMode: details.internshipMode ?? "",
     stipendPerMonth: details.stipendPerMonth != null ? String(details.stipendPerMonth) : "",
     fullTimeEmploymentOffered: details.fullTimeEmploymentOffered === true ? "true" : details.fullTimeEmploymentOffered === false ? "false" : "",
+    ppoPackage: details.ppoPackage != null ? String(details.ppoPackage) : "",
     workingDaysPerWeek: details.workingDaysPerWeek != null ? String(details.workingDaysPerWeek) : (details.workingDays && details.workingDays.length > 0 ? String(details.workingDays.length) : "5"),
     workingDays: details.workingDays && details.workingDays.length > 0 ? details.workingDays : ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
   };

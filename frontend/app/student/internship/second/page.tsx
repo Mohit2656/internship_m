@@ -105,6 +105,7 @@ export default function SecondInternshipPage() {
       internshipMode: data.internshipMode || null,
       stipendPerMonth: String(data.stipendPerMonth ?? "").trim() !== "" ? Number(data.stipendPerMonth) : null,
       fullTimeEmploymentOffered: data.fullTimeEmploymentOffered === "true" ? true : data.fullTimeEmploymentOffered === "false" ? false : null,
+      ppoPackage: data.fullTimeEmploymentOffered === "true" && String(data.ppoPackage ?? "").trim() !== "" ? Number(data.ppoPackage) : null,
       workplace: data.workplace || null,
     };
     try {

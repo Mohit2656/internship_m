@@ -78,8 +78,16 @@ public class StudentAttendanceDirectoryService {
     public record InternshipSummary(Long id, int internshipNumber, String companyName, String internshipMode) {
     }
 
+    public record ExceptionSummary(Long id, String exceptionDate, String exceptionType, String reason, String status) {
+    }
+
     public record History(Long studentUserId, String attendanceZone, Totals totals, List<AttendanceResponse> records,
-            List<InternshipSummary> internships, Long selectedInternshipId) {
+            List<InternshipSummary> internships, Long selectedInternshipId, String workingDays,
+            List<ExceptionSummary> exceptions) {
+        public History(Long studentUserId, String attendanceZone, Totals totals, List<AttendanceResponse> records,
+                List<InternshipSummary> internships, Long selectedInternshipId) {
+            this(studentUserId, attendanceZone, totals, records, internships, selectedInternshipId, null, List.of());
+        }
     }
 
     public List<StudentRow> students(UserPrincipal principal) {
@@ -195,8 +203,20 @@ public class StudentAttendanceDirectoryService {
         }
 
         Long selectedId = selectedInternship != null ? selectedInternship.getId() : null;
+        String workingDays = selectedInternship != null ? selectedInternship.getWorkingDays() : null;
+        List<ExceptionSummary> exceptionList = (exceptions != null && selectedInternship != null)
+                ? exceptions.findAllByInternshipIdOrderByExceptionDateDesc(selectedInternship.getId()).stream()
+                        .map(e -> new ExceptionSummary(
+                                e.getId(),
+                                e.getExceptionDate() != null ? e.getExceptionDate().toString() : "",
+                                e.getExceptionType() != null ? e.getExceptionType().name() : "",
+                                e.getReason(),
+                                e.getStatus() != null ? e.getStatus().name() : ""))
+                        .toList()
+                : List.of();
         return new History(studentId, clock.getZone().getId(), totals(records, selectedInternship),
-                records.stream().map(AttendanceService::response).toList(), internshipSummaries, selectedId);
+                records.stream().map(AttendanceService::response).toList(), internshipSummaries, selectedId,
+                workingDays, exceptionList);
     }
 
     public Totals totals(List<AttendanceRecord> records) {

@@ -26,6 +26,7 @@ public class AttendancePhotoUploadServiceTest {
     private InternshipDetailsRepository internships;
     private UserRepository users;
     private PhotoMetadataExtractor photoExtractor;
+    private GeotagOcrExtractor geotagOcrExtractor;
     private AttendancePolicyService policies;
     private Clock clock;
     private AttendanceSubmissionService submissions;
@@ -45,13 +46,15 @@ public class AttendancePhotoUploadServiceTest {
         internships = mock(InternshipDetailsRepository.class);
         users = mock(UserRepository.class);
         photoExtractor = mock(PhotoMetadataExtractor.class);
+        geotagOcrExtractor = mock(GeotagOcrExtractor.class);
         policies = mock(AttendancePolicyService.class);
         clock = Clock.fixed(Instant.parse("2026-09-18T05:00:00Z"), ZoneId.of("Asia/Kolkata"));
         submissions = mock(AttendanceSubmissionService.class);
         locationVerification = mock(AttendanceLocationVerificationService.class);
 
         service = new AttendancePhotoUploadService(
-                attendance, evidence, internships, users, photoExtractor, policies, clock, submissions, locationVerification
+                attendance, evidence, internships, users, photoExtractor, geotagOcrExtractor,
+                policies, clock, submissions, locationVerification
         );
 
         studentUser = mock(User.class);
@@ -84,7 +87,7 @@ public class AttendancePhotoUploadServiceTest {
                 new BigDecimal("18.520400"),
                 new BigDecimal("73.856700")
         );
-        when(photoExtractor.extractAndValidate(photo)).thenReturn(metadata);
+        when(photoExtractor.extractAvailable(photo)).thenReturn(metadata);
 
         assertThatThrownBy(() -> service.submitUploadedPhoto(studentPrincipal, 50L, photo))
                 .isInstanceOf(AttendanceException.class)
@@ -96,7 +99,7 @@ public class AttendancePhotoUploadServiceTest {
     }
 
     @Test
-    void rejectsPhotoOutsideWorkplaceGeofence() {
+    void sendsPhotoOutsideWorkplaceGeofenceForMentorReview() {
         MockMultipartFile photo = new MockMultipartFile("photo", "test.jpg", "image/jpeg", new byte[]{1, 2, 3});
         // Coords far away (~10 km)
         PhotoMetadata metadata = new PhotoMetadata(
@@ -105,15 +108,22 @@ public class AttendancePhotoUploadServiceTest {
                 new BigDecimal("18.600000"),
                 new BigDecimal("73.950000")
         );
-        when(photoExtractor.extractAndValidate(photo)).thenReturn(metadata);
+        when(photoExtractor.extractAvailable(photo)).thenReturn(metadata);
 
-        assertThatThrownBy(() -> service.submitUploadedPhoto(studentPrincipal, 50L, photo))
-                .isInstanceOf(AttendanceException.class)
-                .satisfies(e -> {
-                    AttendanceException ae = (AttendanceException) e;
-                    assertThat(ae.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(ae.getMessage()).contains("outside the approved workplace radius");
-                });
+        AttendanceRecord record = new AttendanceRecord(
+                studentUser, internship, LocalDate.of(2026, 9, 18),
+                AttendanceResult.PENDING_MENTOR_REVIEW, VerificationStatus.UNVERIFIED,
+                AttendanceSubmissionType.PHYSICAL_CAPTURE, clock.instant());
+        when(submissions.record(eq(studentUser), eq(internship), eq(LocalDate.of(2026, 9, 18)),
+                eq(VerificationStatus.UNVERIFIED), eq(AttendanceSubmissionType.PHYSICAL_CAPTURE))).thenReturn(record);
+
+        AttendanceResponse response = service.submitUploadedPhoto(studentPrincipal, 50L, photo);
+
+        assertThat(response.attendanceResult()).isEqualTo(AttendanceResult.PENDING_MENTOR_REVIEW);
+        assertThat(response.evidence().verificationReason()).isEqualTo(VerificationReason.OUTSIDE_GEOFENCE);
+        assertThat(response.evidence().locationCheckPassed()).isFalse();
+        verify(locationVerification).saveUploadedPhoto(any(), eq(internship), any(), any(),
+                eq(LocationVerificationStatus.OUTSIDE_RADIUS), any(), eq(false));
     }
 
     @Test
@@ -125,7 +135,7 @@ public class AttendancePhotoUploadServiceTest {
                 new BigDecimal("18.520400"),
                 new BigDecimal("73.856700")
         );
-        when(photoExtractor.extractAndValidate(photo)).thenReturn(metadata);
+        when(photoExtractor.extractAvailable(photo)).thenReturn(metadata);
 
         AttendanceRecord record = new AttendanceRecord(
                 studentUser, internship, LocalDate.of(2026, 9, 18),
@@ -141,5 +151,57 @@ public class AttendancePhotoUploadServiceTest {
         assertThat(record.getAttendanceResult()).isEqualTo(AttendanceResult.PRESENT);
         verify(attendance).saveAndFlush(record);
         verify(submissions).notifyMentor(record);
+        verifyNoInteractions(geotagOcrExtractor);
+    }
+
+    @Test
+    void usesVisibleGeotagWhenExifIsMissingAndMarksPresentInsideRadius() {
+        MockMultipartFile photo = new MockMultipartFile("photo", "geotag.jpg", "image/jpeg", new byte[]{1, 2, 3});
+        when(photoExtractor.extractAvailable(photo)).thenReturn(new PhotoMetadata(null, null, null, null));
+        when(geotagOcrExtractor.extract(photo)).thenReturn(new GeotagOcrResult(
+                new BigDecimal("18.520400"), new BigDecimal("73.856700"),
+                LocalDate.of(2026, 9, 18), LocalTime.of(10, 30),
+                "Latitude 18.520400 Longitude 73.856700 18/09/2026 10:30", new BigDecimal("91.25")));
+
+        AttendanceRecord record = new AttendanceRecord(
+                studentUser, internship, LocalDate.of(2026, 9, 18),
+                AttendanceResult.PENDING_MENTOR_REVIEW, VerificationStatus.VERIFIED,
+                AttendanceSubmissionType.PHYSICAL_CAPTURE, clock.instant());
+        when(submissions.record(eq(studentUser), eq(internship), eq(LocalDate.of(2026, 9, 18)),
+                eq(VerificationStatus.VERIFIED), eq(AttendanceSubmissionType.PHYSICAL_CAPTURE))).thenReturn(record);
+
+        AttendanceResponse response = service.submitUploadedPhoto(studentPrincipal, 50L, photo);
+
+        assertThat(response.attendanceResult()).isEqualTo(AttendanceResult.PRESENT);
+        assertThat(record.getVerificationStatus()).isEqualTo(VerificationStatus.VERIFIED);
+        assertThat(response.evidence().verificationReason()).isEqualTo(VerificationReason.VERIFIED_GEOFENCE);
+        assertThat(response.evidence().locationCheckPassed()).isTrue();
+        verify(locationVerification).saveUploadedPhoto(any(), eq(internship), any(), any(),
+                eq(LocationVerificationStatus.VERIFIED), any(), eq(true));
+        verify(attendance).saveAndFlush(record);
+        verify(submissions).notifyMentor(record);
+    }
+
+    @Test
+    void acceptsExifGpsInsideRadiusWhenTimestampAndVisibleTextAreUnavailable() {
+        MockMultipartFile photo = new MockMultipartFile("photo", "shared.jpg", "image/jpeg", new byte[]{1, 2, 3});
+        when(photoExtractor.extractAvailable(photo)).thenReturn(new PhotoMetadata(
+                null, null, new BigDecimal("18.520400"), new BigDecimal("73.856700")));
+        when(geotagOcrExtractor.extract(photo)).thenThrow(new AttendanceException(
+                HttpStatus.UNPROCESSABLE_ENTITY, "VISIBLE_GEOTAG_NOT_FOUND", "not found"));
+
+        AttendanceRecord record = new AttendanceRecord(
+                studentUser, internship, LocalDate.of(2026, 9, 18),
+                AttendanceResult.PENDING_MENTOR_REVIEW, VerificationStatus.VERIFIED,
+                AttendanceSubmissionType.PHYSICAL_CAPTURE, clock.instant());
+        when(submissions.record(eq(studentUser), eq(internship), eq(LocalDate.of(2026, 9, 18)),
+                eq(VerificationStatus.VERIFIED), eq(AttendanceSubmissionType.PHYSICAL_CAPTURE))).thenReturn(record);
+
+        AttendanceResponse response = service.submitUploadedPhoto(studentPrincipal, 50L, photo);
+
+        assertThat(response.attendanceResult()).isEqualTo(AttendanceResult.PRESENT);
+        assertThat(response.evidence().verificationReason()).isEqualTo(VerificationReason.VERIFIED_GEOFENCE);
+        verify(locationVerification).saveUploadedPhoto(any(), eq(internship), any(), isNull(),
+                eq(LocationVerificationStatus.VERIFIED), any(), eq(true));
     }
 }

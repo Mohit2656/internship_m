@@ -385,7 +385,7 @@ export function OverviewDetailedTable({
                       {r.studentName}
                     </Link>
                     <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-                      UID: {formatNumericUid(r.uid)} • {r.branch ? r.branch.replace(/_/g, " ") : "CSE"}
+                      UID: {formatNumericUid(r.uid)} • {r.branch && r.branch !== "—" ? r.branch.replace(/_/g, " ") : "Branch not set"}
                     </div>
                   </td>
 

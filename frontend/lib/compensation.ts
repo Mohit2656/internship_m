@@ -14,11 +14,13 @@ export interface CompensationStats {
   highestStipend: number;
   lowestStipend: number;
   ppoStudentsCount: number;
+  ppoOffersCount: number;
   totalPpoPackage: number;
   highestPpoPackage: number;
   lowestPpoPackage: number;
   averagePpoPackage: number;
   stipendStudentsCount: number;
+  paidInternshipsCount: number;
   totalStudentsInSession: number;
   chartDistributions: Record<string, ChartSlice[]>;
 }

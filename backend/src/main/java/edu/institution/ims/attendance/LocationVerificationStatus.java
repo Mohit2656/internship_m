@@ -1,6 +1,6 @@
 package edu.institution.ims.attendance;
 
-/** GPS is an independent location signal; it never determines presence or liveness. */
+/** Result of comparing submitted coordinates with the approved workplace geofence. */
 public enum LocationVerificationStatus {
     VERIFIED,
     OUTSIDE_RADIUS,

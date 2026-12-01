@@ -58,11 +58,20 @@ public class InternshipDetails {
             String supervisorName, String supervisorDesignation, String supervisorContact, Integer durationMonths, LocalDate startDate,
             LocalDate endDate, Integer totalWeeks, InternshipMode mode, BigDecimal stipend, Boolean fullTimeEmploymentOffered,
             Integer workingDaysPerWeek, String workingDays) {
+        apply(companyName, companyType, otherCompanyType, companyAddress, companyPhone, supervisorName, supervisorDesignation, supervisorContact,
+                durationMonths, startDate, endDate, totalWeeks, mode, stipend, fullTimeEmploymentOffered, this.ppoPackage,
+                workingDaysPerWeek, workingDays);
+    }
+    public void apply(String companyName, CompanyType companyType, String otherCompanyType, String companyAddress, String companyPhone,
+            String supervisorName, String supervisorDesignation, String supervisorContact, Integer durationMonths, LocalDate startDate,
+            LocalDate endDate, Integer totalWeeks, InternshipMode mode, BigDecimal stipend, Boolean fullTimeEmploymentOffered,
+            BigDecimal ppoPackage, Integer workingDaysPerWeek, String workingDays) {
         this.companyName = companyName; this.companyType = companyType; this.otherCompanyType = otherCompanyType;
         this.companyAddress = companyAddress; this.companyPhone = companyPhone; this.industrySupervisorName = supervisorName;
         this.industrySupervisorDesignation = supervisorDesignation; this.industrySupervisorContact = supervisorContact;
         this.durationMonths = durationMonths; this.startDate = startDate; this.endDate = endDate; this.totalWeeks = totalWeeks;
         this.internshipMode = mode; this.stipendPerMonth = stipend; this.fullTimeEmploymentOffered = fullTimeEmploymentOffered;
+        this.ppoPackage = Boolean.TRUE.equals(fullTimeEmploymentOffered) ? ppoPackage : null;
         this.workingDaysPerWeek = workingDaysPerWeek != null ? workingDaysPerWeek : 5;
         this.workingDays = workingDays != null && !workingDays.isBlank() ? workingDays : "MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY";
         this.updatedAt = Instant.now();

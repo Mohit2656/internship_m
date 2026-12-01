@@ -3,7 +3,15 @@
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { Attendance, isAutomaticAbsence, livenessLabel } from "@/lib/attendance";
+import {
+  Attendance,
+  AttendanceExceptionSummary,
+  attendanceLabel,
+  groupAttendanceByDay,
+  isAttendanceChangedByMentor,
+  isAutomaticAbsence,
+  livenessLabel,
+} from "@/lib/attendance";
 import { MentorRecordDelete } from "@/components/MentorRecordDelete";
 import { AttendanceLocations } from "@/components/AttendanceLocations";
 import { LocationVerificationResult } from "@/components/LocationVerificationResult";
@@ -48,12 +56,16 @@ type History = {
   records: Attendance[];
   internships?: InternshipSummary[];
   selectedInternshipId?: number | null;
+  workingDays?: string | null;
+  exceptions?: AttendanceExceptionSummary[];
 };
 export function StudentAttendanceHistory({ role, studentId, initialInternshipId, name, onBack, onChanged, id }: { role: "ADMIN" | "MENTOR"; studentId: number; initialInternshipId?: number | null; name: string; onBack: () => void; onChanged?: () => void; id?: string }) {
   const [history, setHistory] = useState<History | null>(null);
   const [selectedInternshipId, setSelectedInternshipId] = useState<number | null>(initialInternshipId ?? null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [filter, setFilter] = useState<"ALL" | "PRESENT" | "ABSENT" | "PENDING">("ALL");
+  const [dateSearch, setDateSearch] = useState("");
 
   useEffect(() => {
     const abort = new AbortController(); setError("");
@@ -73,6 +85,22 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
 
   const activeId = history?.selectedInternshipId ?? selectedInternshipId ?? (history?.internships?.[0]?.id ?? null);
   const activeInternship = history?.internships?.find(i => i.id === activeId);
+
+  const dayGroups = groupAttendanceByDay(history?.records ?? [], history?.exceptions ?? [], history?.workingDays);
+
+  const totalRecordedDays = dayGroups.length;
+  const presentDaysCount = dayGroups.filter(g => g.hasPresent).length;
+  const absentDaysCount = dayGroups.filter(g => g.hasAbsent).length;
+  const pendingDaysCount = dayGroups.filter(g => g.hasPending).length;
+
+  const q = dateSearch.trim().toLowerCase();
+  const filteredDays = dayGroups.filter(day => {
+    if (q && !day.date.toLowerCase().includes(q) && !day.weekday.toLowerCase().includes(q)) return false;
+    if (filter === "PRESENT") return day.hasPresent;
+    if (filter === "ABSENT") return day.hasAbsent;
+    if (filter === "PENDING") return day.hasPending;
+    return true;
+  });
 
   return <section id={id} className="mt-5 w-full max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white p-5" aria-label={`Attendance history for ${name}`}>
     <button type="button" data-button-variant="outline" onClick={onBack} className="text-sm">Back to student list</button>
@@ -120,9 +148,318 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
         {history.totals.approvedExtraWorkingDays != null && history.totals.approvedExtraWorkingDays > 0 ? ` · ${history.totals.approvedExtraWorkingDays} Extra Workdays` : ""}
       </p>
       <p className="mt-2 text-xs text-slate-500">Totals are calculated against registered company working schedules, excluding approved holidays and unscheduled days. Times use {history.attendanceZone}.</p>
-      <div className="mt-4 w-full overflow-x-auto"><table className="w-full min-w-[950px] border-collapse text-left text-sm text-slate-900"><thead><tr className="border-b border-slate-200">{["Date", "Status", "Submission time", "Liveness", "Late submission", "Mentor approval", ...(role === "MENTOR" ? ["Actions"] : [])].map(label => <th key={label} className="p-3 font-semibold text-slate-900 whitespace-nowrap">{label}</th>)}</tr></thead>
-        <tbody>{history.records.map(record => <tr key={record.id} className="border-t border-slate-100 align-top"><td className="p-3 text-slate-900 whitespace-nowrap">{record.attendanceDate}</td><td className="p-3 text-slate-900"><p className="font-semibold text-slate-900">{record.attendanceResult}</p><LocationVerificationResult evidence={record.evidence} />{record.evidence?.dailyWorkSummary && <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{record.evidence.dailyWorkSummary}</p>}</td><td className="p-3 text-slate-900">{isAutomaticAbsence(record) ? "— (automatic absence)" : record.serverSubmittedAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: history.attendanceZone }).format(new Date(record.serverSubmittedAt)) : "—"}<AttendanceLocations evidence={record.evidence} /></td><td className="p-3 text-slate-900 whitespace-nowrap">{livenessLabel(record.livenessStatus)}</td><td className="p-3 text-slate-900 whitespace-nowrap">{record.submittedLate ? "Yes · mentor permission" : "—"}</td><td className="p-3 text-slate-900"><AttendanceReviewPanel record={record} role={role} onChanged={() => { setRevision(value => value + 1); onChanged?.(); }} /></td>{role === "MENTOR" && <td className="p-3 text-slate-900"><MentorRecordDelete kind="attendance" id={record.id} description={`${name} · ${record.attendanceDate}`} onDeleted={() => { setRevision(value => value + 1); onChanged?.(); }} /></td>}</tr>)}</tbody>
-      </table>{!history.records.length && <p className="p-3 text-slate-500">No attendance records yet.</p>}</div>
+
+      {/* Filters & Date Search */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={filter === "ALL"}
+            onClick={() => setFilter("ALL")}
+            className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+              filter === "ALL" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            All ({totalRecordedDays})
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === "PRESENT"}
+            onClick={() => setFilter("PRESENT")}
+            className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+              filter === "PRESENT" ? "bg-emerald-700 text-white" : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+            }`}
+          >
+            Present ({history.totals.presentDays ?? presentDaysCount})
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === "ABSENT"}
+            onClick={() => setFilter("ABSENT")}
+            className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+              filter === "ABSENT" ? "bg-red-700 text-white" : "bg-red-50 text-red-800 hover:bg-red-100"
+            }`}
+          >
+            Absent ({history.totals.absentDays ?? absentDaysCount})
+          </button>
+          {(pendingDaysCount > 0 || (history.totals.pendingDays ?? 0) > 0) && (
+            <button
+              type="button"
+              aria-pressed={filter === "PENDING"}
+              onClick={() => setFilter("PENDING")}
+              className={`compact-btn rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                filter === "PENDING" ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+              }`}
+            >
+              Pending Review ({history.totals.pendingDays ?? pendingDaysCount})
+            </button>
+          )}
+        </div>
+
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label className="sr-only" htmlFor={`history-date-filter-${studentId}`}>Filter by date</label>
+          <input
+            id={`history-date-filter-${studentId}`}
+            type="text"
+            placeholder="Filter by date (YYYY-MM)"
+            value={dateSearch}
+            onChange={e => setDateSearch(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 sm:w-56"
+          />
+          {dateSearch && (
+            <button type="button" onClick={() => setDateSearch("")} className="text-xs text-slate-500 hover:text-slate-800">
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      {filteredDays.length === 0 ? (
+        <p className="mt-4 py-6 text-center text-sm text-slate-500">
+          {dateSearch || filter !== "ALL" ? "No attendance records match the current filter." : "No attendance records yet."}
+        </p>
+      ) : (
+        <div className="mt-4 w-full overflow-x-auto">
+          <table className="w-full min-w-[950px] border-collapse text-left text-sm text-slate-900">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/75 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <th className="p-3 whitespace-nowrap">Date</th>
+                <th className="p-3 whitespace-nowrap">Slot</th>
+                <th className="p-3">Status &amp; Verification</th>
+                <th className="p-3 whitespace-nowrap">Submission Time</th>
+                <th className="p-3">Location &amp; Liveness</th>
+                <th className="p-3 whitespace-nowrap">Mentor Approval</th>
+                {role === "MENTOR" && <th className="p-3 whitespace-nowrap">Actions</th>}
+              </tr>
+            </thead>
+            {filteredDays.map(day => {
+              const daySummaryBadge = day.isHoliday ? (
+                <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                  day.holidayStatus === "APPROVED"
+                    ? "border-purple-200 bg-purple-50 text-purple-700"
+                    : "border-blue-200 bg-blue-50 text-blue-700"
+                }`}>
+                  {day.holidayStatus === "APPROVED" ? "Holiday (Approved)" : "Holiday Declared"}
+                </span>
+              ) : day.isOffDay ? (
+                <span className="inline-block rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                  Scheduled Off
+                </span>
+              ) : day.allPresent ? (
+                <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                  {day.records.length > 1 ? "2/2 Present" : "Present"}
+                </span>
+              ) : day.hasPresent && day.hasAbsent ? (
+                <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                  1/2 Present
+                </span>
+              ) : day.hasPending ? (
+                <span className="inline-block rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                  Pending
+                </span>
+              ) : (
+                <span className="inline-block rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700">
+                  Absent
+                </span>
+              );
+
+              return (
+                <tbody key={day.date} className="border-b border-slate-200 transition-colors hover:bg-slate-50/40">
+                  {day.isHoliday ? (
+                    <tr className="align-top">
+                      <td className="border-r border-slate-100 bg-slate-50/30 p-3 align-top font-semibold text-slate-900 whitespace-nowrap">
+                        <div className="text-sm font-bold text-slate-900">{day.date}</div>
+                        <div className="text-xs font-medium text-slate-500">{day.weekday}</div>
+                        <div className="mt-1.5">{daySummaryBadge}</div>
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700">
+                          Full Day
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        <span className="inline-block rounded-full border border-purple-200 bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-800">
+                          Company Holiday
+                        </span>
+                        {day.holidayReason && (
+                          <p className="mt-1 text-xs font-medium text-slate-700">Reason: {day.holidayReason}</p>
+                        )}
+                        <p className="mt-0.5 text-[11px] text-slate-500">Excused — No attendance submission required</p>
+                      </td>
+                      <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
+                        <span className="block font-medium text-slate-800">Holiday declared</span>
+                        <span className="mt-0.5 block text-[11px] text-slate-500">Excused day</span>
+                      </td>
+                      <td className="p-3 text-xs text-slate-600">
+                        <span className="font-medium text-slate-500">Not required — Excused</span>
+                      </td>
+                      <td className="p-3 text-xs whitespace-nowrap">
+                        <span className={`font-semibold ${day.holidayStatus === "APPROVED" ? "text-emerald-700" : "text-amber-700"}`}>
+                          {day.holidayStatus === "APPROVED" ? "Approved by Mentor" : "Pending Mentor Verification"}
+                        </span>
+                      </td>
+                      {role === "MENTOR" && <td className="p-3 text-xs text-slate-400">—</td>}
+                    </tr>
+                  ) : day.isOffDay ? (
+                    <tr className="align-top">
+                      <td className="border-r border-slate-100 bg-slate-50/30 p-3 align-top font-semibold text-slate-900 whitespace-nowrap">
+                        <div className="text-sm font-bold text-slate-900">{day.date}</div>
+                        <div className="text-xs font-medium text-slate-500">{day.weekday}</div>
+                        <div className="mt-1.5">{daySummaryBadge}</div>
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                          Non-working
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        <span className="inline-block rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                          Scheduled Day Off
+                        </span>
+                        <p className="mt-0.5 text-[11px] text-slate-500">Non-working schedule day — Excused</p>
+                      </td>
+                      <td className="p-3 text-xs text-slate-500 whitespace-nowrap">—</td>
+                      <td className="p-3 text-xs text-slate-500">Not applicable</td>
+                      <td className="p-3 text-xs font-medium text-slate-600 whitespace-nowrap">Excused</td>
+                      {role === "MENTOR" && <td className="p-3 text-xs text-slate-400">—</td>}
+                    </tr>
+                  ) : (
+                    day.records.map((record, idx) => {
+                      const isAbsent = record.attendanceResult === "ABSENT" || isAutomaticAbsence(record);
+                      const isPending = record.attendanceResult === "PENDING_MENTOR_REVIEW";
+                      const isChangedByMentor = isAttendanceChangedByMentor(record);
+                      const submittedAtText =
+                        !isAutomaticAbsence(record) && record.serverSubmittedAt
+                          ? new Intl.DateTimeFormat("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                              timeZone: history.attendanceZone,
+                            }).format(new Date(record.serverSubmittedAt))
+                          : null;
+                      const isFirst = idx === 0;
+
+                      return (
+                        <tr key={record.id} className={`align-top ${!isFirst ? "border-t border-slate-100" : ""}`}>
+                          {isFirst && (
+                            <td
+                              rowSpan={day.records.length}
+                              className="border-r border-slate-100 bg-slate-50/30 p-3 align-top font-semibold text-slate-900 whitespace-nowrap"
+                            >
+                              <div className="text-sm font-bold text-slate-900">{day.date}</div>
+                              <div className="text-xs font-medium text-slate-500">{day.weekday}</div>
+                              <div className="mt-1.5">{daySummaryBadge}</div>
+                            </td>
+                          )}
+                          <td className="p-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold ${
+                                (record.submissionSlot ?? idx + 1) === 1
+                                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                                  : "border-indigo-200 bg-indigo-50 text-indigo-700"
+                              }`}
+                            >
+                              Slot #{record.submissionSlot ?? idx + 1}
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            {isChangedByMentor ? (
+                              <div>
+                                <span
+                                  className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                    record.attendanceResult === "PRESENT"
+                                      ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+                                      : "border-red-300 bg-red-100 text-red-800"
+                                  }`}
+                                >
+                                  {record.attendanceResult === "PRESENT" ? "Present" : "Absent"}
+                                </span>
+                                <span
+                                  className={`mt-0.5 block text-[11px] font-medium ${
+                                    record.attendanceResult === "PRESENT" ? "text-emerald-700" : "text-red-700"
+                                  }`}
+                                >
+                                  (changed by mentor)
+                                </span>
+                              </div>
+                            ) : (
+                              <span
+                                className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                  isAbsent
+                                    ? "bg-red-50 text-red-700"
+                                    : isPending
+                                    ? "bg-amber-50 text-amber-800"
+                                    : "bg-emerald-50 text-emerald-800"
+                                }`}
+                              >
+                                {attendanceLabel(record)}
+                              </span>
+                            )}
+                            {record.attendanceResult === "PRESENT" && (
+                              <div className="mt-1">
+                                <LocationVerificationResult evidence={record.evidence} />
+                              </div>
+                            )}
+                            {record.evidence?.dailyWorkSummary && (
+                              <p className="mt-2 max-w-sm whitespace-pre-wrap text-xs italic text-slate-600">
+                                &ldquo;{record.evidence.dailyWorkSummary}&rdquo;
+                              </p>
+                            )}
+                          </td>
+                          <td className="p-3 text-xs text-slate-600 whitespace-nowrap">
+                            {isAutomaticAbsence(record) ? (
+                              <span>Automatic — day elapsed</span>
+                            ) : (
+                              <>
+                                <span className="block font-medium text-slate-800">
+                                  {submittedAtText ?? "Submitted"}
+                                </span>
+                                <span className="mt-0.5 block text-[11px] text-slate-500">
+                                  {record.submittedLate ? "Late · mentor permission" : "Student submission"}
+                                </span>
+                              </>
+                            )}
+                          </td>
+                          <td className="p-3 text-xs text-slate-600">
+                            <span className="font-medium text-slate-700">{livenessLabel(record.livenessStatus)}</span>
+                            {record.evidence && (
+                              <div className="mt-1">
+                                <AttendanceLocations evidence={record.evidence} />
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3 text-xs text-slate-900">
+                            <AttendanceReviewPanel
+                              record={record}
+                              role={role}
+                              onChanged={() => {
+                                setRevision(value => value + 1);
+                                onChanged?.();
+                              }}
+                            />
+                          </td>
+                          {role === "MENTOR" && (
+                            <td className="p-3 text-slate-900">
+                              <MentorRecordDelete
+                                kind="attendance"
+                                id={record.id}
+                                description={`${name} · ${record.attendanceDate}`}
+                                onDeleted={() => {
+                                  setRevision(value => value + 1);
+                                  onChanged?.();
+                                }}
+                              />
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
     </>}
   </section>;
 }

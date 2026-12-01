@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -9,8 +8,6 @@ import { DashboardSummary } from "@/lib/dashboard";
 import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
 import { useAcademicSessions } from "@/lib/academic-sessions";
 import { STUDENT_ACCOUNTS_CHANGED } from "@/lib/student-deletion";
-import { CompletionPage } from "@/lib/internship-completion";
-import { DashboardStudentList } from "@/components/DashboardStudentList";
 import { OverviewDetailedTable } from "@/components/OverviewDetailedTable";
 import {
   CompensationStats,
@@ -18,11 +15,7 @@ import {
   formatINR,
   formatCompactINR,
 } from "@/lib/compensation";
-import { CompensationPieChartModal, OverviewPieChartModal } from "@/components/CompensationPieChartModal";
-import { CompensationStudentTable } from "@/components/CompensationStudentTable";
-
-const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
-const percentage = (value: number, total: number) => (total ? `${Math.round((value / total) * 100)}%` : "0%");
+import { OverviewPieChartModal } from "@/components/CompensationPieChartModal";
 
 export interface DashboardSelection {
   sectionId: string;
@@ -286,7 +279,6 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  const [completions, setCompletions] = useState<CompletionPage | null>(null);
   const [compStats, setCompStats] = useState<CompensationStats | null>(null);
   const [overviewCharts, setOverviewCharts] = useState<Record<string, ChartSlice[]>>({});
 
@@ -325,7 +317,6 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (prevSessionRef.current !== session.selected) {
       setSummary(null);
-      setCompletions(null);
       setCompStats(null);
       setActiveSelection(null);
       prevSessionRef.current = session.selected;
@@ -335,13 +326,11 @@ export default function AdminDashboard() {
     const controller = new AbortController();
     Promise.all([
       api.get<DashboardSummary>("/admin/dashboard/summary", { params: { sessionId: session.selected }, signal: controller.signal }),
-      api.get<CompletionPage>("/admin/internship-completions", { params: { sessionId: session.selected }, signal: controller.signal }),
       api.get<CompensationStats>("/admin/dashboard/compensation-stats", { params: { sessionId: session.selected }, signal: controller.signal }),
       api.get<Record<string, ChartSlice[]>>("/admin/dashboard/overview-charts", { params: { sessionId: session.selected }, signal: controller.signal }),
     ])
-      .then(([dashboard, completion, compensation, charts]) => {
+      .then(([dashboard, compensation, charts]) => {
         setSummary(dashboard.data);
-        setCompletions(completion.data);
         setCompStats(compensation.data);
         setOverviewCharts(charts.data || {});
       })
@@ -386,49 +375,27 @@ export default function AdminDashboard() {
   // Section Card Definitions
   const studentOverviewCards = summary
     ? [
-        { key: "TOTAL", label: "Total students", count: summary.students.total, tone: "blue" as const, subtitle: "All students in session", params: {} },
-        { key: "PROFILE_COMPLETE", label: "Profile complete", count: summary.students.profileComplete, tone: "emerald" as const, subtitle: "Completed student profiles", params: { profileStatus: "COMPLETE" } },
-        { key: "PROFILE_INCOMPLETE", label: "Profile incomplete", count: summary.students.profileIncomplete, tone: "amber" as const, subtitle: "Incomplete student profiles", params: { profileStatus: "INCOMPLETE" } },
+        { key: "TOTAL", label: "Total students", count: summary.students.total, tone: "blue" as const, subtitle: "All student accounts in session", params: {} },
+        { key: "PROFILE_COMPLETE", label: "Profile complete", count: summary.students.profileComplete, tone: "emerald" as const, subtitle: "All required profile fields completed", params: { profileStatus: "COMPLETE" } },
+        { key: "PROFILE_INCOMPLETE", label: "Profile incomplete", count: summary.students.profileIncomplete, tone: "amber" as const, subtitle: "Missing profile or required fields", params: { profileStatus: "INCOMPLETE" } },
       ]
     : [];
 
   const internshipProgressCards = summary
     ? [
-        { key: "SECURED", label: "Internship secured", count: summary.internshipProgress.secured, tone: "blue" as const, subtitle: "Internship onboarding secured", params: { internshipSecured: true } },
-        { key: "NOT_SECURED", label: "Not secured", count: summary.internshipProgress.notSecured, tone: "amber" as const, subtitle: "No internship secured yet", params: { internshipSecured: false } },
-        { key: "DOCUMENTS_PENDING", label: "Documents pending", count: summary.internshipProgress.documentsPending, tone: "amber" as const, subtitle: "Awaiting student/mentor documents", params: { attention: "DOCUMENTS_PENDING" } },
-        { key: "DOCUMENTS_COMPLETE", label: "Documents complete", count: summary.internshipProgress.documentsComplete, tone: "emerald" as const, subtitle: "All onboarding docs approved", params: { internshipStatus: "DOCUMENTS_COMPLETE" } },
-        { key: "DIARY_ISSUED", label: "Diary issued", count: summary.internshipProgress.diaryIssued, tone: "emerald" as const, subtitle: "Internship diary officially issued", params: { internshipStatus: "DIARY_ISSUED" } },
-        { key: "REGISTRATION_COMPLETE", label: "Registration complete", count: summary.internshipProgress.detailsComplete, tone: "emerald" as const, subtitle: "Full registration details finalized", params: { internshipStatus: "INTERNSHIP_DETAILS_COMPLETE" } },
-      ]
-    : [];
-
-  const attentionItems = summary
-    ? [
-        { key: "ATTENTION_PROFILE_INCOMPLETE", label: "Profile Incomplete", count: summary.attention.profileIncomplete, params: { attention: "PROFILE_INCOMPLETE" } },
-        { key: "ATTENTION_NOT_SECURED", label: "Internship Not Secured", count: summary.attention.internshipNotSecured, params: { attention: "INTERNSHIP_NOT_SECURED" } },
-        { key: "ATTENTION_DOCUMENTS_PENDING", label: "Documents Pending", count: summary.attention.documentsPending, params: { attention: "DOCUMENTS_PENDING" } },
-        { key: "ATTENTION_DIARY_PENDING", label: "Diary Pending", count: summary.attention.diaryPending, params: { attention: "DIARY_PENDING" } },
-        { key: "ATTENTION_DETAILS_PENDING", label: "Internship Details Pending", count: summary.attention.internshipDetailsPending, params: { attention: "INTERNSHIP_DETAILS_PENDING" } },
-      ]
-    : [];
-
-  const lifecycleItems = summary
-    ? [
-        { key: "LIFECYCLE_PROFILE_COMPLETE", label: "Profile complete", count: summary.students.profileComplete, params: { profileStatus: "COMPLETE" } },
-        { key: "LIFECYCLE_INTERNSHIP_SECURED", label: "Internship secured", count: summary.internshipProgress.secured, params: { internshipSecured: true } },
-        { key: "LIFECYCLE_DOCUMENTS_COMPLETE", label: "Documents complete", count: summary.internshipProgress.documentsComplete, params: { internshipStatus: "DOCUMENTS_COMPLETE" } },
-        { key: "LIFECYCLE_DIARY_ISSUED", label: "Diary issued", count: summary.internshipProgress.diaryIssued, params: { internshipStatus: "DIARY_ISSUED" } },
-        { key: "LIFECYCLE_REGISTRATION_COMPLETE", label: "Registration complete", count: summary.internshipProgress.detailsComplete, params: { internshipStatus: "INTERNSHIP_DETAILS_COMPLETE" } },
+        { key: "SECURED", label: "Internship secured", count: summary.internshipProgress.secured, tone: "blue" as const, subtitle: "Unique students with at least one internship", params: { internshipSecured: true } },
+        { key: "NOT_SECURED", label: "Internship not secured", count: summary.internshipProgress.notSecured, tone: "amber" as const, subtitle: "Students with no internship secured", params: { internshipSecured: false } },
+        { key: "DIARY_ISSUED", label: "Diary issued", count: summary.internshipProgress.diaryIssued, tone: "emerald" as const, subtitle: "Individual internships with diary issued", params: { internshipStatus: "DIARY_ISSUED" } },
       ]
     : [];
 
   const outcomeCards = summary
     ? [
-        { key: "PAID", label: "Paid internships", value: summary.stipend.paid, count: summary.stipend.paid, tone: "emerald" as const, subtitle: "Internships with stipend > 0", params: { paid: true } },
-        { key: "UNPAID", label: "Unpaid internships", value: summary.stipend.unpaid, count: summary.stipend.unpaid, tone: "slate" as const, subtitle: "Internships with 0 stipend", params: { paid: false } },
-        { key: "FTE_YES", label: "Full-time opportunity — yes", value: summary.fullTimeEmployment.yes, count: summary.fullTimeEmployment.yes, tone: "emerald" as const, subtitle: "Confirmed full-time placement offer", params: { fullTimeEmploymentOffered: true } },
-        { key: "FTE_NO", label: "Full-time opportunity — no", value: summary.fullTimeEmployment.no, count: summary.fullTimeEmployment.no, tone: "slate" as const, subtitle: "No full-time placement offer", params: { fullTimeEmploymentOffered: false } },
+        { key: "TOTAL_INTERNSHIPS", label: "Total internships", value: summary.stipend.total, count: summary.stipend.total, tone: "blue" as const, subtitle: "All individual secured internships", params: {} },
+        { key: "PAID", label: "Paid internships", value: summary.stipend.paid, count: summary.stipend.paid, tone: "emerald" as const, subtitle: "Individual internships with stipend > ₹0", params: { paid: true } },
+        { key: "UNPAID", label: "Unpaid internships", value: summary.stipend.unpaid, count: summary.stipend.unpaid, tone: "slate" as const, subtitle: "Individual internships with ₹0 stipend", params: { paid: false } },
+        { key: "FTE_YES", label: "Full-time opportunity — yes", value: summary.fullTimeEmployment.yes, count: summary.fullTimeEmployment.yes, tone: "emerald" as const, subtitle: "Confirmed PPO offer per internship", params: { fullTimeEmploymentOffered: true } },
+        { key: "FTE_NO", label: "Full-time opportunity — no", value: summary.fullTimeEmployment.no, count: summary.fullTimeEmployment.no, tone: "slate" as const, subtitle: "No PPO offer per internship", params: { fullTimeEmploymentOffered: false } },
       ]
     : [];
 
@@ -439,15 +406,18 @@ export default function AdminDashboard() {
           chartKey: "totalStipend",
           label: "Total Stipend",
           displayValue: formatINR(compStats.totalStipend),
-          subtitle: `${compStats.stipendStudentsCount} students receiving stipends`,
+          subtitle: `Across ${compStats.paidInternshipsCount} paid internship${compStats.paidInternshipsCount === 1 ? "" : "s"} (${compStats.stipendStudentsCount} student${compStats.stipendStudentsCount === 1 ? "" : "s"})`,
           tone: "blue" as const,
         },
         {
           key: "HIGHEST_STIPEND",
           chartKey: "highestStipend",
           label: "Highest Stipend",
-          displayValue: formatINR(compStats.highestStipend),
-          subtitle: "Peak monthly stipend in session",
+          displayValue:
+            compStats.highestStipend > 0 || compStats.paidInternshipsCount > 0 || (summary?.stipend.unpaid ?? 0) > 0
+              ? formatINR(compStats.highestStipend)
+              : "—",
+          subtitle: "Peak monthly stipend across internships",
           tone: "emerald" as const,
         },
         {
@@ -455,7 +425,7 @@ export default function AdminDashboard() {
           chartKey: "lowestStipend",
           label: "Lowest Stipend",
           displayValue: compStats.lowestStipend > 0 ? formatINR(compStats.lowestStipend) : "—",
-          subtitle: "Excluding unpaid internships",
+          subtitle: "Lowest monthly stipend across paid internships",
           tone: "amber" as const,
         },
       ]
@@ -468,7 +438,7 @@ export default function AdminDashboard() {
           chartKey: "ppoStudents",
           label: "Students with PPO Offers",
           displayValue: String(compStats.ppoStudentsCount),
-          subtitle: "Unique students with PPO offers",
+          subtitle: "Unique students with at least one PPO",
           tone: "blue" as const,
         },
         {
@@ -476,7 +446,7 @@ export default function AdminDashboard() {
           chartKey: "totalPpoPackage",
           label: "Total PPO Package",
           displayValue: compStats.totalPpoPackage > 0 ? formatCompactINR(compStats.totalPpoPackage) : "—",
-          subtitle: `Cumulative: ${formatINR(compStats.totalPpoPackage)}`,
+          subtitle: `Cumulative: ${formatINR(compStats.totalPpoPackage)} (${compStats.ppoOffersCount} offer${compStats.ppoOffersCount === 1 ? "" : "s"})`,
           tone: "emerald" as const,
         },
         {
@@ -492,7 +462,7 @@ export default function AdminDashboard() {
           chartKey: "lowestPpoPackage",
           label: "Lowest PPO Package",
           displayValue: compStats.lowestPpoPackage > 0 ? formatCompactINR(compStats.lowestPpoPackage) : "—",
-          subtitle: `Minimum: ${formatINR(compStats.lowestPpoPackage)}`,
+          subtitle: `Minimum valid: ${formatINR(compStats.lowestPpoPackage)}`,
           tone: "amber" as const,
         },
         {
@@ -500,7 +470,7 @@ export default function AdminDashboard() {
           chartKey: "averagePpoPackage",
           label: "Average PPO Package",
           displayValue: compStats.averagePpoPackage > 0 ? formatCompactINR(compStats.averagePpoPackage) : "—",
-          subtitle: `Average: ${formatINR(compStats.averagePpoPackage)}`,
+          subtitle: `Across ${compStats.ppoOffersCount} PPO offer${compStats.ppoOffersCount === 1 ? "" : "s"} · ${formatINR(compStats.averagePpoPackage)}`,
           tone: "blue" as const,
         },
       ]
@@ -599,10 +569,10 @@ export default function AdminDashboard() {
 
               {/* SECTION 2: Internship Progress */}
               <Section title="Internship progress"
-                subtitle="Metrics reflect unique student progression through onboarding stages."
-                onChartClick={() => handleOpenChart("SECURED", "Internship Progress", "Total Secured", summary.internshipProgress.secured, "Stage-by-stage distribution of secured internships.")}
+                subtitle="Secured/Not Secured count unique students; Diary Issued counts individual internship records."
+                onChartClick={() => handleOpenChart("SECURED", "Internship Secured Breakdown", "Secured Students", summary.internshipProgress.secured, "Unique students with at least one secured internship vs. not secured.")}
               >
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-5 grid gap-4 sm:grid-cols-3">
                   {internshipProgressCards.map((card) => {
                     const isSelected = activeSelection?.sectionId === "internship-progress" && activeSelection?.categoryKey === card.key;
                     return (
@@ -628,14 +598,13 @@ export default function AdminDashboard() {
                             card.label,
                             card.label,
                             card.count,
-                            `${card.label} stage breakdown.`
+                            `${card.label} distribution breakdown.`
                           )
                         }
                       />
                     );
                   })}
                 </div>
-                <p className="mt-4 text-xs text-slate-500">Metrics reflect unique students enrolled in the selected academic session.</p>
                 {activeSelection?.sectionId === "internship-progress" && (
                   <OverviewDetailedTable
                     title={activeSelection.label}
@@ -647,134 +616,12 @@ export default function AdminDashboard() {
                 )}
               </Section>
 
-              {/* SECTION 3: Students Requiring Attention */}
-              <Section title="Students requiring attention"
-                subtitle="Select any actionable issue below to inspect affected records, or click the chart icon for breakdown."
-                onChartClick={() => handleOpenChart("ATTENTION", "Attention Requirements", "Total Attention", summary.attention.profileIncomplete + summary.attention.internshipNotSecured + summary.attention.documentsPending + summary.attention.diaryPending + summary.attention.internshipDetailsPending, "Breakdown of all actionable bottlenecks.")}
-              >
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {attentionItems.map((item) => {
-                    const isSelected = activeSelection?.sectionId === "students-requiring-attention" && activeSelection?.categoryKey === item.key;
-                    return (
-                      <InteractiveSummaryCard
-                        key={item.key}
-                        label={item.label}
-                        value={item.count}
-                        subtitle={item.count === 1 ? "1 student needs action" : `${item.count} students need action`}
-                        tone={item.count > 0 ? "amber" : "slate"}
-                        isSelected={isSelected}
-                        onClick={() =>
-                          handleSelectCategory({
-                            sectionId: "students-requiring-attention",
-                            categoryKey: item.key,
-                            label: item.label,
-                            count: item.count,
-                            params: item.params,
-                          })
-                        }
-                        onChartClick={() =>
-                          handleOpenChart(
-                            item.key,
-                            item.label,
-                            item.label,
-                            item.count,
-                            `${item.label} distribution breakdown.`
-                          )
-                        }
-                      />
-                    );
-                  })}
-                </div>
-                {activeSelection?.sectionId === "students-requiring-attention" && (
-                  <OverviewDetailedTable
-                    title={activeSelection.label}
-                    category={activeSelection.categoryKey}
-                    sessionId={session.selected}
-                    sessionName={activeSessionName}
-                    onClose={() => handleSelectCategory(activeSelection)}
-                  />
-                )}
-              </Section>
-
-              {/* SECTION 4: Lifecycle Progress */}
-              <Section title="Lifecycle progress"
-                subtitle="Click any workflow stage to inspect matching students, or view overall pipeline completion."
-                onChartClick={() => handleOpenChart("LIFECYCLE_PROGRESS", "Lifecycle Pipeline Distribution", "Active Students", summary.students.total, "Distribution across all student lifecycle milestones.")}
-              >
-                <div className="mt-5 space-y-3">
-                  {lifecycleItems.map((item) => {
-                    const isSelected = activeSelection?.sectionId === "lifecycle-progress" && activeSelection?.categoryKey === item.key;
-                    return (
-                      <div
-                        key={item.key}
-                        className={`dashboard-interactive-btn flex items-center justify-between gap-3 w-full p-3 rounded-xl border transition-all text-left ${
-                          isSelected ? "ring-2 ring-blue-600 border-blue-500 bg-blue-50/90 shadow-sm dark:bg-blue-950/40" : "border-slate-200 bg-white hover:bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-850"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          role="button"
-                          aria-pressed={isSelected}
-                          onClick={() =>
-                            handleSelectCategory({
-                              sectionId: "lifecycle-progress",
-                              categoryKey: item.key,
-                              label: item.label,
-                              count: item.count,
-                              params: item.params,
-                            })
-                          }
-                          className="dashboard-item-btn flex-1 text-left"
-                        >
-                          <div className="flex justify-between gap-5 text-sm">
-                            <span className="font-medium text-slate-700 dark:text-slate-300">{item.label}</span>
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
-                              {item.count}{" "}
-                              <span className="font-normal text-slate-500 dark:text-slate-400">
-                                ({percentage(item.count, summary.students.total)})
-                              </span>
-                            </span>
-                          </div>
-                          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                            <div
-                              className="h-full rounded-full bg-blue-600"
-                              style={{ width: `${summary.students.total ? (item.count / summary.students.total) * 100 : 0}%` }}
-                            />
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`View ${item.label} pie chart`}
-                          title={`View ${item.label} pie chart`}
-                          onClick={() => handleOpenChart("LIFECYCLE_PROGRESS", item.label, item.label, item.count, `${item.label} pipeline completion.`)}
-                          className="dashboard-chart-btn chart-btn compact-btn shrink-0 p-1.5 rounded-xl border border-slate-200 bg-white text-blue-600 hover:bg-blue-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-blue-600 dark:hover:text-white transition-all shadow-xs"
-                        >
-                          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-                            <path d="M22 12A10 10 0 0 0 12 2v10z" />
-                          </svg>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-                {activeSelection?.sectionId === "lifecycle-progress" && (
-                  <OverviewDetailedTable
-                    title={activeSelection.label}
-                    category={activeSelection.categoryKey}
-                    sessionId={session.selected}
-                    sessionName={activeSessionName}
-                    onClose={() => handleSelectCategory(activeSelection)}
-                  />
-                )}
-              </Section>
-
-              {/* SECTIONS 5, 6, 7: Internship Source, Company Type, Internship Mode */}
+              {/* SECTIONS 3, 4, 5: Internship Source, Company Type, Internship Mode */}
               <div className="grid gap-6 lg:grid-cols-3">
-                {/* SECTION 5: Internship Source */}
+                {/* SECTION 3: Internship Source */}
                 <Section title="Internship source"
-                  subtitle="Click a source category to view enrolled students."
-                  onChartClick={() => handleOpenChart("INTERNSHIP_SOURCE", "Internship Source Distribution", "Total Sourced", summary.sources.reduce((a, b) => a + b.count, 0), "Breakdown by CDC, Department, or Self-sourcing.")}
+                  subtitle="Calculated per individual internship record across Department, CDC, and Self."
+                  onChartClick={() => handleOpenChart("INTERNSHIP_SOURCE", "Internship Source Distribution", "Total Internships", summary.sources.reduce((a, b) => a + b.count, 0), "Individual internship breakdown by CDC, Department, or Self-sourcing.")}
                 >
                   <div className="mt-4 space-y-2">
                     {summary.sources.map((item) => {
@@ -837,10 +684,10 @@ export default function AdminDashboard() {
                   )}
                 </Section>
 
-                {/* SECTION 6: Company Type */}
+                {/* SECTION 4: Company Type */}
                 <Section title="Company type"
-                  subtitle="Click a company classification to view students."
-                  onChartClick={() => handleOpenChart("COMPANY_TYPE", "Company Type Distribution", "Total Internships", summary.companyTypes.reduce((a, b) => a + b.count, 0), "Breakdown across IT, Manufacturing, Core, and Others.")}
+                  subtitle="Calculated per individual internship record across industry types."
+                  onChartClick={() => handleOpenChart("COMPANY_TYPE", "Company Type Distribution", "Total Internships", summary.companyTypes.reduce((a, b) => a + b.count, 0), "Individual internship breakdown across IT, Manufacturing, Core, and Other.")}
                 >
                   <div className="mt-4 space-y-2">
                     {summary.companyTypes.map((item) => {
@@ -903,10 +750,10 @@ export default function AdminDashboard() {
                   )}
                 </Section>
 
-                {/* SECTION 7: Internship Mode */}
+                {/* SECTION 5: Internship Mode */}
                 <Section title="Internship mode"
-                  subtitle="Click an internship mode to view students."
-                  onChartClick={() => handleOpenChart("INTERNSHIP_MODE", "Internship Mode Distribution", "Total Internships", summary.internshipModes.reduce((a, b) => a + b.count, 0), "Distribution across Office Reporting, Hybrid, Online, and College.")}
+                  subtitle="Calculated per individual internship record across reporting modes."
+                  onChartClick={() => handleOpenChart("INTERNSHIP_MODE", "Internship Mode Distribution", "Total Internships", summary.internshipModes.reduce((a, b) => a + b.count, 0), "Individual internship breakdown across Office Reporting, Hybrid, Online, and College Reporting.")}
                 >
                   <div className="mt-4 space-y-2">
                     {summary.internshipModes.map((item) => {
@@ -970,12 +817,12 @@ export default function AdminDashboard() {
                 </Section>
               </div>
 
-              {/* SECTION 8: Internship Outcomes */}
+              {/* SECTION 6: Internship Outcomes */}
               <Section title="Internship outcomes"
-                subtitle="Internship-level compensation and full-time employment status across all registered internships."
-                onChartClick={() => handleOpenChart("PAID", "Internship Compensation Outcomes", "Total Internships", summary.stipend.paid + summary.stipend.unpaid, "Paid vs Unpaid distribution.")}
+                subtitle="Calculated per individual internship record. Missing or unsubmitted values are excluded from Unpaid and No."
+                onChartClick={() => handleOpenChart("TOTAL_INTERNSHIPS", "Internship Compensation Outcomes", "Total Internships", summary.stipend.total, "Paid vs Unpaid vs Not Specified distribution.")}
               >
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                   {outcomeCards.map((card) => {
                     const isSelected = activeSelection?.sectionId === "internship-outcomes" && activeSelection?.categoryKey === card.key;
                     return (
@@ -1117,24 +964,24 @@ export default function AdminDashboard() {
                 )}
               </Section>
 
-              {/* SECTION 9: Companies by Student Count */}
+              {/* SECTION 8: Companies by Student Count */}
               <Section title="Companies by student count"
-                subtitle="All hiring organizations and student placement distribution in this session."
-                onChartClick={() => handleOpenChart("TOP_COMPANIES", "Companies Distribution", "All Companies", summary.topCompanies.length, "Breakdown of students across all hiring organizations.")}
+                subtitle={`All ${summary.topCompanies.length} hiring organizations and unique student counts in this session.`}
+                onChartClick={() => handleOpenChart("TOP_COMPANIES", "Companies Distribution", "All Companies", summary.topCompanies.length, "Breakdown of unique students across all hiring organizations.")}
               >
-                <div className="mt-5 overflow-x-auto max-h-[420px] overflow-y-auto">
+                <div className="mt-5 overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="border-b text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                       <tr>
                         <th className="pb-3">Company</th>
-                        <th className="pb-3 text-right">Students</th>
+                        <th className="pb-3 text-right">Unique Students</th>
                         <th className="pb-3 text-right">Chart</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {summary.topCompanies.length ? (
                         summary.topCompanies.map((company) => {
-                          const isSelected = activeSelection?.sectionId === "top-companies" && activeSelection?.categoryKey === company.companyName;
+                          const isSelected = activeSelection?.sectionId === "top-companies" && activeSelection?.categoryKey === `COMPANY_${company.companyName}`;
                           return (
                             <tr
                               key={company.companyName}

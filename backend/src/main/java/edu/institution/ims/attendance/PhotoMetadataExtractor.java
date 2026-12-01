@@ -29,6 +29,20 @@ public class PhotoMetadataExtractor {
     }
 
     public PhotoMetadata extractAndValidate(MultipartFile file) {
+        PhotoMetadata metadata = extractAvailable(file);
+        List<String> missing = new ArrayList<>();
+        if (metadata.captureDate() == null) missing.add("Capture Date");
+        if (metadata.captureTime() == null) missing.add("Capture Time");
+        if (!metadata.hasGpsCoordinates()) missing.add("GPS Location Coordinates (Latitude & Longitude)");
+        if (!missing.isEmpty()) {
+            throw new AttendanceException(HttpStatus.BAD_REQUEST, "MISSING_PHOTO_METADATA",
+                    "Photo verification failed. The uploaded photo is missing required metadata: " + String.join(", ", missing) +
+                            ". Please ensure your camera has location/GPS tagging enabled and capture a photo directly.");
+        }
+        return metadata;
+    }
+
+    public PhotoMetadata extractAvailable(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new AttendanceException(HttpStatus.BAD_REQUEST, "PHOTO_REQUIRED", "Please select a photo to upload.");
         }
@@ -108,18 +122,6 @@ public class PhotoMetadataExtractor {
             // Cannot extract metadata or malformed image
             throw new AttendanceException(HttpStatus.BAD_REQUEST, "IMAGE_METADATA_UNREADABLE",
                     "Unable to read metadata from the uploaded photo. Please ensure it is an original, unedited photo with EXIF metadata intact.");
-        }
-
-        // Validate required metadata fields
-        List<String> missing = new ArrayList<>();
-        if (captureDate == null) missing.add("Capture Date");
-        if (captureTime == null) missing.add("Capture Time");
-        if (latitude == null || longitude == null) missing.add("GPS Location Coordinates (Latitude & Longitude)");
-
-        if (!missing.isEmpty()) {
-            throw new AttendanceException(HttpStatus.BAD_REQUEST, "MISSING_PHOTO_METADATA",
-                    "Photo verification failed. The uploaded photo is missing required metadata: " + String.join(", ", missing) +
-                            ". Please ensure your camera has location/GPS tagging enabled and capture a photo directly.");
         }
 
         return new PhotoMetadata(captureDate, captureTime, latitude, longitude);
