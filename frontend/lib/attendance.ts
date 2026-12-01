@@ -218,3 +218,127 @@ export type InternshipLocation = {
   revision: number; mentorDecision: "APPROVE" | "REJECT" | null; mentorReviewerId: number | null; mentorReviewedAt: string | null; mentorRemarks: string | null; iiicDecision: "APPROVE" | "REJECT" | null; iiicRemarks: string | null;
   coordinatesLocked: boolean;
 };
+
+export type AttendanceExceptionSummary = {
+  id: number;
+  exceptionDate: string;
+  exceptionType: string;
+  reason?: string | null;
+  status: string;
+};
+
+export type AttendanceDayGroup = {
+  date: string;
+  weekday: string;
+  records: Attendance[];
+  allPresent: boolean;
+  hasPresent: boolean;
+  hasAbsent: boolean;
+  hasPending: boolean;
+  isHoliday?: boolean;
+  holidayStatus?: string;
+  holidayReason?: string | null;
+  isOffDay?: boolean;
+};
+
+export function formatAttendanceWeekday(dateStr: string): string {
+  try {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (!y || !m || !d) return "";
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" }).format(date);
+  } catch {
+    return "";
+  }
+}
+
+export function groupAttendanceByDay(
+  records: Attendance[],
+  exceptions: AttendanceExceptionSummary[] = [],
+  workingDays?: string | null
+): AttendanceDayGroup[] {
+  const map = new Map<string, Attendance[]>();
+  for (const record of records) {
+    const list = map.get(record.attendanceDate) ?? [];
+    list.push(record);
+    map.set(record.attendanceDate, list);
+  }
+
+  for (const ex of exceptions) {
+    if (ex.exceptionType === "COMPANY_HOLIDAY" && ex.status !== "REJECTED" && !map.has(ex.exceptionDate)) {
+      map.set(ex.exceptionDate, []);
+    }
+  }
+
+  const groups: AttendanceDayGroup[] = [];
+  for (const [date, list] of map.entries()) {
+    list.sort((a, b) => (a.submissionSlot ?? 1) - (b.submissionSlot ?? 1) || a.id - b.id);
+
+    const holidayEx = exceptions.find(
+      (e) => e.exceptionDate === date && e.exceptionType === "COMPANY_HOLIDAY" && e.status !== "REJECTED"
+    );
+    const weekday = formatAttendanceWeekday(date);
+
+    let isScheduledWorkDay = true;
+    if (workingDays && workingDays.trim().length > 0) {
+      try {
+        const dObj = new Date(date + "T00:00:00Z");
+        const fullDayName = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" })
+          .format(dObj)
+          .toUpperCase();
+        isScheduledWorkDay = workingDays.toUpperCase().includes(fullDayName);
+      } catch {
+        isScheduledWorkDay = weekday !== "Sat" && weekday !== "Sun";
+      }
+    } else {
+      isScheduledWorkDay = weekday !== "Sat" && weekday !== "Sun";
+    }
+
+    const isHoliday = Boolean(holidayEx);
+    const isOffDay = !isHoliday && !isScheduledWorkDay && (list.length === 0 || list.every((r) => isAutomaticAbsence(r)));
+
+    if (isHoliday) {
+      groups.push({
+        date,
+        weekday,
+        records: list,
+        allPresent: false,
+        hasPresent: false,
+        hasAbsent: false,
+        hasPending: false,
+        isHoliday: true,
+        holidayStatus: holidayEx?.status,
+        holidayReason: holidayEx?.reason,
+      });
+    } else if (isOffDay) {
+      groups.push({
+        date,
+        weekday,
+        records: list,
+        allPresent: false,
+        hasPresent: false,
+        hasAbsent: false,
+        hasPending: false,
+        isOffDay: true,
+      });
+    } else {
+      const allPresent = list.length > 0 && list.every((r) => r.attendanceResult === "PRESENT");
+      const hasPresent = list.some((r) => r.attendanceResult === "PRESENT");
+      const hasAbsent = list.some((r) => r.attendanceResult === "ABSENT" || isAutomaticAbsence(r));
+      const hasPending = list.some((r) => r.attendanceResult === "PENDING_MENTOR_REVIEW");
+
+      groups.push({
+        date,
+        weekday,
+        records: list,
+        allPresent,
+        hasPresent,
+        hasAbsent,
+        hasPending,
+      });
+    }
+  }
+
+  groups.sort((a, b) => b.date.localeCompare(a.date));
+  return groups;
+}
