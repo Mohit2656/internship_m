@@ -35,6 +35,10 @@ public class AttendanceEvidence {
     private VerificationReason verificationReason;
     @Column(name = "image_media_type", length = 50) private String imageMediaType;
     @Column(name = "image_size_bytes", nullable = false) private long imageSizeBytes;
+    @Enumerated(EnumType.STRING) @Column(name = "photo_location_source", length = 30)
+    private PhotoLocationSource photoLocationSource;
+    @Column(name = "ocr_extracted_text", length = 4000) private String ocrExtractedText;
+    @Column(name = "ocr_confidence", precision = 5, scale = 2) private BigDecimal ocrConfidence;
     @Column(name = "daily_work_summary", length = 1000) private String dailyWorkSummary;
     @Enumerated(EnumType.STRING) @Column(name = "expected_work_mode", length = 20)
     private HybridWorkMode expectedWorkMode;
@@ -149,6 +153,12 @@ public class AttendanceEvidence {
         this.locationCheckPassed = decision.passed();
     }
 
+    void recordPhotoMetadata(PhotoMetadata metadata) {
+        this.photoLocationSource = metadata.source();
+        this.ocrExtractedText = metadata.extractedText();
+        this.ocrConfidence = metadata.extractionConfidence();
+    }
+
     public LocationVerificationStatus getLocationVerificationStatus() { return locationVerificationStatus; }
     public Instant getLocationCapturedAt() { return locationCapturedAt; }
     public Long getWorkplaceRevision() { return workplaceRevision; }
@@ -171,6 +181,9 @@ public class AttendanceEvidence {
     public VerificationReason getVerificationReason() { return verificationReason; }
     public String getImageMediaType() { return imageMediaType; }
     public long getImageSizeBytes() { return imageSizeBytes; }
+    public PhotoLocationSource getPhotoLocationSource() { return photoLocationSource; }
+    public String getOcrExtractedText() { return ocrExtractedText; }
+    public BigDecimal getOcrConfidence() { return ocrConfidence; }
     public String getDailyWorkSummary() { return dailyWorkSummary; }
     public HybridWorkMode getExpectedWorkMode() { return expectedWorkMode; }
     public AttendanceVerificationSession getAiVerificationSession() { return aiVerificationSession; }

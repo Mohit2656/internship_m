@@ -764,9 +764,9 @@ export function TodayAttendanceCard({
           })}
         </div>
       ) : !loading && isLifecycleEnded ? <p className="mt-3 text-sm text-slate-600">This internship concluded on {policy?.internshipEndDate}. Attendance is no longer active.</p> : !loading && isLifecycleNotStarted ? <p className="mt-3 text-sm text-slate-600">Attendance tracking starts on {policy?.internshipStartDate}.</p> : null}
-      {!loading && attendance && !automatic && <AttendanceLocations evidence={attendance.evidence} />}
-      {!loading && attendance && !automatic && <LocationVerificationResult evidence={attendance.evidence} maxGpsAccuracyMeters={policy?.maxGpsAccuracyMeters}/>}
-      {!loading && attendance?.attendanceResult === "PENDING_MENTOR_REVIEW" && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Your evidence was saved and is pending mentor review. {attendance.evidence?.locationVerificationStatus && attendance.evidence.locationVerificationStatus !== "VERIFIED" && attendance.evidence.locationVerificationStatus !== "NOT_APPLICABLE" ? `Location issue: ${attendance.evidence.locationVerificationStatus.replaceAll("_", " ").toLowerCase()}.` : attendance.livenessStatus !== "VERIFIED" ? `Verification issue: ${attendance.evidence?.verificationReason?.replaceAll("_", " ").toLowerCase() || livenessLabel(attendance.livenessStatus)}.` : "A mandatory verification check requires review."}</p>}
+      {!loading && attendance && !automatic && !hasAnySubmission && <AttendanceLocations evidence={attendance.evidence} />}
+      {!loading && attendance && !automatic && !hasAnySubmission && <LocationVerificationResult evidence={attendance.evidence} maxGpsAccuracyMeters={policy?.maxGpsAccuracyMeters}/>}
+      {!loading && attendance?.attendanceResult === "PENDING_MENTOR_REVIEW" && !hasAnySubmission && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Your evidence was saved and is pending mentor review. {attendance.evidence?.locationVerificationStatus && attendance.evidence.locationVerificationStatus !== "VERIFIED" && attendance.evidence.locationVerificationStatus !== "NOT_APPLICABLE" ? `Location issue: ${attendance.evidence.locationVerificationStatus.replaceAll("_", " ").toLowerCase()}.` : attendance.livenessStatus !== "VERIFIED" ? `Verification issue: ${attendance.evidence?.verificationReason?.replaceAll("_", " ").toLowerCase() || livenessLabel(attendance.livenessStatus)}.` : "A mandatory verification check requires review."}</p>}
       {!loading && attendance?.acknowledgement && <p className="mt-3 text-sm text-slate-600">Viewed by mentor · {new Date(attendance.acknowledgement.seenAt).toLocaleString("en-IN", { timeZone: today?.attendanceZone })}</p>}
       {!loading && policy?.todayWorkMode && <p className="mt-3 text-sm font-semibold text-slate-700">Today&apos;s expected work mode: {policy.todayWorkMode === "OFFICE" ? "Office" : "Remote"}</p>}
       {!loading && policy?.internshipMode === "HYBRID" && schedule && <div className="mt-4 flex flex-wrap gap-2">{schedule.entries.map(entry => <span key={entry.dayOfWeek} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700">{entry.dayOfWeek.slice(0, 3)} · {entry.workMode === "OFFICE" ? "Office" : "Remote"}</span>)}</div>}
@@ -1028,9 +1028,9 @@ export function TodayAttendanceCard({
         {attendanceMode === "upload" ? (
           <div className="space-y-4">
             <div className="rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
-              <p className="font-bold">Photo Upload & Metadata Verification</p>
-              <p className="mt-1">Select an original photo taken today at your approved workplace. Supported formats: JPEG, PNG, HEIC/HEIF (max 20 MB).</p>
-              <p className="mt-1 text-xs text-blue-800">The server verifies the photo&apos;s original capture date, time, and GPS coordinates against your workplace geofence. The image file is not stored.</p>
+              <p className="font-bold">Geotagged Photo Verification</p>
+              <p className="mt-1">Select a photo taken today at your approved workplace. It must contain either GPS metadata or clearly visible latitude and longitude text. Supported formats: JPEG, PNG, HEIC/HEIF (max 20 MB).</p>
+              <p className="mt-1 text-xs text-blue-800">The server checks EXIF first. If EXIF is missing, it reads the visible geotag from the image and sends the attendance for mentor review. The image file is not stored.</p>
             </div>
 
             <label className="block">

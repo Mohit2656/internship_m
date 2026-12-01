@@ -9,6 +9,8 @@ export type AttendanceLocationEvidence = {
   distanceMeters: number | null; geofenceRadiusMeters: number | null; workplaceAddress: string | null;
   verificationReason: string | null; locationVerificationStatus?: LocationVerificationStatus | null;
   locationCapturedAt?: string | null; workplaceRevision?: number | null;
+  photoLocationSource?: "EXIF" | "VISIBLE_GEOTAG_OCR" | null;
+  ocrExtractedText?: string | null; ocrConfidence?: number | null;
   dailyWorkSummary?: string | null;
 };
 

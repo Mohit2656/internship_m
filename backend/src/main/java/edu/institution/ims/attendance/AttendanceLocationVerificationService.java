@@ -95,6 +95,31 @@ public class AttendanceLocationVerificationService {
                 safeReportedAccuracy, submitted.accuracyMeters(), maxAccuracy, decision.status());
     }
 
+    /** Persists a geotagged-photo coordinate without pretending that the image supplied GPS accuracy. */
+    public void saveUploadedPhoto(AttendanceEvidence captured, InternshipDetails internship,
+            SubmissionLocation submitted, Instant capturedAt, LocationVerificationStatus status,
+            BigDecimal distance, boolean passed) {
+        if (capturedAt != null && (capturedAt.isBefore(Instant.EPOCH)
+                || capturedAt.isAfter(clock.instant().plusSeconds(30)))) {
+            throw AttendanceService.error(HttpStatus.BAD_REQUEST, "INVALID_PHOTO_CAPTURE_TIME",
+                    "The photo capture time is invalid.");
+        }
+        evidence.save(captured);
+        InternshipLocation workplace = requireApprovedWorkplace(internship);
+        LocationVerificationDecision decision = new LocationVerificationDecision(status, distance, passed);
+        captured.recordLocationVerification(workplace, decision, capturedAt);
+        evidence.saveAndFlush(captured);
+        jdbc.update("insert into attendance_location_verification_audit "
+                + "(attendance_id,student_user_id,verified_at,location_status,workplace_revision,latitude,longitude,"
+                + "gps_accuracy_meters,location_captured_at,expected_latitude,expected_longitude,"
+                + "geofence_radius_meters,distance_meters,location_check_passed) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                captured.getAttendance().getId(), captured.getAttendance().getStudent().getId(),
+                Timestamp.from(clock.instant()), decision.status().name(), captured.getWorkplaceRevision(),
+                submitted.latitude(), submitted.longitude(), null,
+                capturedAt == null ? null : Timestamp.from(capturedAt), captured.getExpectedLatitude(),
+                captured.getExpectedLongitude(), captured.getGeofenceRadiusMeters(), distance, passed);
+    }
+
     LocationVerificationDecision evaluate(SubmissionLocation submitted, InternshipLocation approvedWorkplace,
             Instant capturedAt, boolean geofenceApplicable) {
         if (!geofenceApplicable) return result(LocationVerificationStatus.NOT_APPLICABLE, null, null);

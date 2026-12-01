@@ -21,6 +21,12 @@ FROM eclipse-temurin:17-jre
 
 WORKDIR /app
 
+# Used only as the fallback for uploaded photos whose GPS EXIF metadata is
+# absent but whose pixels contain a visible latitude/longitude overlay.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr imagemagick \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080

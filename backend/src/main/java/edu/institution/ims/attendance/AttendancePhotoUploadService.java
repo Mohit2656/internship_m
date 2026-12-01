@@ -18,6 +18,7 @@ public class AttendancePhotoUploadService {
     private final InternshipDetailsRepository internships;
     private final UserRepository users;
     private final PhotoMetadataExtractor photoExtractor;
+    private final GeotagOcrExtractor geotagOcrExtractor;
     private final AttendancePolicyService policies;
     private final Clock clock;
     private final AttendanceSubmissionService submissions;
@@ -28,6 +29,7 @@ public class AttendancePhotoUploadService {
                                        InternshipDetailsRepository internships,
                                        UserRepository users,
                                        PhotoMetadataExtractor photoExtractor,
+                                       GeotagOcrExtractor geotagOcrExtractor,
                                        AttendancePolicyService policies,
                                        Clock clock,
                                        AttendanceSubmissionService submissions,
@@ -37,6 +39,7 @@ public class AttendancePhotoUploadService {
         this.internships = internships;
         this.users = users;
         this.photoExtractor = photoExtractor;
+        this.geotagOcrExtractor = geotagOcrExtractor;
         this.policies = policies;
         this.clock = clock;
         this.submissions = submissions;
@@ -71,17 +74,45 @@ public class AttendancePhotoUploadService {
                     "Uploaded photo attendance is only permitted on office/geofence-verified workdays");
         }
 
-        // 1. Extract and validate metadata (throws error if date, time, or GPS coordinates are missing)
-        PhotoMetadata metadata = photoExtractor.extractAndValidate(photo);
+        // Prefer original EXIF. If any required EXIF field is absent, read a visible
+        // geotag overlay from the pixels and require mentor review.
+        PhotoMetadata exif = photoExtractor.extractAvailable(photo);
+        PhotoMetadata metadata;
+        if (exif.hasGpsCoordinates() && exif.hasCaptureDate() && exif.hasCaptureTime()) {
+            metadata = exif;
+        } else {
+            try {
+                GeotagOcrResult visible = geotagOcrExtractor.extract(photo);
+                if (exif.hasGpsCoordinates()) {
+                    BigDecimal disagreement = PhysicalVerificationPolicy.haversineMeters(
+                            exif.latitude(), exif.longitude(), visible.latitude(), visible.longitude());
+                    if (disagreement.compareTo(new BigDecimal("250")) > 0) {
+                        throw error(HttpStatus.BAD_REQUEST, "PHOTO_LOCATION_CONTRADICTION",
+                                "The visible geotag does not match the photo's GPS metadata.");
+                    }
+                }
+                metadata = new PhotoMetadata(visible.captureDate(), visible.captureTime(),
+                        visible.latitude(), visible.longitude(), PhotoLocationSource.VISIBLE_GEOTAG_OCR,
+                        visible.extractedText(), visible.confidence());
+            } catch (AttendanceException unreadableVisibleGeotag) {
+                // Some sharing apps retain GPS but strip capture time. Preserve that GPS as
+                // reviewable evidence instead of rejecting the upload solely because OCR failed.
+                if (!exif.hasGpsCoordinates() || "PHOTO_LOCATION_CONTRADICTION".equals(unreadableVisibleGeotag.getCode()))
+                    throw unreadableVisibleGeotag;
+                metadata = exif;
+            }
+        }
 
-        // 2. Validate capture date equals today (attendance date in Asia/Kolkata)
-        if (!today.equals(metadata.captureDate())) {
+        // Reject a conflicting visible/EXIF date. OCR date/time may be absent; in that
+        // case the coordinate is retained as reviewable evidence, never auto-approved.
+        if (metadata.captureDate() != null && !today.equals(metadata.captureDate())) {
             throw error(HttpStatus.BAD_REQUEST, "PHOTO_DATE_MISMATCH",
                     "Photo was captured on " + metadata.captureDate() + ", which does not match today's attendance date (" + today + "). Attendance requires a photo taken today.");
         }
 
-        // 3. Validate capture time within submission window
-        Instant captureInstant = metadata.captureDate().atTime(metadata.captureTime()).atZone(PhotoMetadataExtractor.INSTITUTIONAL_ZONE).toInstant();
+        Instant captureInstant = metadata.captureDate() == null || metadata.captureTime() == null ? null
+                : metadata.captureDate().atTime(metadata.captureTime())
+                    .atZone(PhotoMetadataExtractor.INSTITUTIONAL_ZONE).toInstant();
 
         // 4. Validate GPS location against approved workplace
         InternshipLocation workplace = locationVerification.requireApprovedWorkplace(internship);
@@ -89,50 +120,54 @@ public class AttendancePhotoUploadService {
                 workplace.getLatitude(), workplace.getLongitude());
 
         boolean insideRadius = distance.compareTo(workplace.getGeofenceRadiusMeters()) <= 0;
-        if (!insideRadius) {
-            throw error(HttpStatus.BAD_REQUEST, "LOCATION_OUTSIDE_RADIUS",
-                    "The photo's GPS location is outside the approved workplace radius (" +
-                            distance.setScale(1, java.math.RoundingMode.HALF_UP) + "m from workplace, permitted radius: " +
-                            workplace.getGeofenceRadiusMeters() + "m).");
-        }
 
-        SubmissionLocation submissionLocation = new SubmissionLocation(metadata.latitude(), metadata.longitude(), BigDecimal.valueOf(50));
+        SubmissionLocation submissionLocation = SubmissionLocation.require(metadata.latitude(), metadata.longitude(), null);
 
-        // 5. Create AttendanceRecord:
-        // Submission type: PHYSICAL_CAPTURE, result: PRESENT, verification status: VERIFIED
+        // Uploaded-photo attendance is decided by the approved workplace geofence.
+        // OCR and EXIF are coordinate sources; neither source changes a passing
+        // distance check into a manual review.
+        VerificationStatus verificationStatus = insideRadius ? VerificationStatus.VERIFIED : VerificationStatus.UNVERIFIED;
+        VerificationReason verificationReason = insideRadius
+                ? VerificationReason.VERIFIED_GEOFENCE
+                : VerificationReason.OUTSIDE_GEOFENCE;
+
         AttendanceRecord record = submissions.record(student, internship, today,
-                VerificationStatus.VERIFIED, AttendanceSubmissionType.PHYSICAL_CAPTURE);
+                verificationStatus, AttendanceSubmissionType.PHYSICAL_CAPTURE);
 
         ValidatedCameraImage validatedImage = new ValidatedCameraImage(
                 photo.getContentType() != null ? photo.getContentType().toLowerCase() : "image/jpeg",
                 photo.getSize(),
-                captureInstant,
-                metadata.latitude(),
-                metadata.longitude()
+                metadata.source() == PhotoLocationSource.EXIF ? captureInstant : null,
+                metadata.source() == PhotoLocationSource.EXIF ? metadata.latitude() : null,
+                metadata.source() == PhotoLocationSource.EXIF ? metadata.longitude() : null
         );
 
         PhysicalEvidenceInput evidenceInput = new PhysicalEvidenceInput(
-                metadata.latitude(), metadata.longitude(), BigDecimal.valueOf(50), validatedImage
+                metadata.latitude(), metadata.longitude(), null, validatedImage
         );
 
         VerificationDecision decision = new VerificationDecision(
-                VerificationStatus.VERIFIED,
-                VerificationReason.VERIFIED_GEOFENCE,
+                verificationStatus,
+                verificationReason,
                 distance,
-                true,
+                insideRadius,
                 true
         );
 
         Instant serverTime = clock.instant();
         AiVerificationDecision aiDecision = new AiVerificationDecision(
-                null, null, true, true, true, true, true, "photo-upload-metadata", serverTime, VerificationReason.VERIFIED_GEOFENCE
+                null, null, true, true, true, true, insideRadius,
+                metadata.source() == PhotoLocationSource.EXIF ? "photo-upload-exif" : "photo-upload-visible-geotag-ocr",
+                serverTime, verificationReason
         );
         AttendanceEvidence capturedEvidence = new AttendanceEvidence(record, evidenceInput, workplace, decision, aiDecision, serverTime);
+        capturedEvidence.recordPhotoMetadata(metadata);
 
-        locationVerification.save(capturedEvidence, internship, submissionLocation, serverTime, true, BigDecimal.valueOf(50));
+        locationVerification.saveUploadedPhoto(capturedEvidence, internship, submissionLocation, captureInstant,
+                insideRadius ? LocationVerificationStatus.VERIFIED : LocationVerificationStatus.OUTSIDE_RADIUS,
+                distance, insideRadius);
 
-        // Directly mark PRESENT since metadata verified (no mandatory mentor review required)
-        record.finalizeSubmission(true);
+        record.finalizeSubmission(insideRadius);
         attendance.saveAndFlush(record);
 
         submissions.notifyMentor(record);
