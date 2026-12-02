@@ -49,7 +49,7 @@ public class StudentSkillService {
         NormalizedSkill value = normalizer.normalize(request.name());
         ensureUnique(profile.getId(), value.normalizedName(), null);
         skills.saveAndFlush(new StudentSkill(profile, value, StudentSkillSource.STUDENT_ADDED, null));
-        matching.skillsChanged();
+        matching.skillsChanged(principal.id());
         if (changeNotifications != null) {
             changeNotifications.notifySkillsUpdated(principal.id(), "added skill: " + value.displayName());
         }
@@ -64,7 +64,7 @@ public class StudentSkillService {
         ensureUnique(skill.getProfessionalProfile().getId(), value.normalizedName(), skill.getId());
         skill.rename(value);
         skills.saveAndFlush(skill);
-        matching.skillsChanged();
+        matching.skillsChanged(principal.id());
         if (changeNotifications != null) {
             changeNotifications.notifySkillsUpdated(principal.id(), "renamed skill " + oldName + " to " + value.displayName());
         }
@@ -77,7 +77,7 @@ public class StudentSkillService {
         String name = skill.getDisplayName();
         skill.deactivate();
         skills.saveAndFlush(skill);
-        matching.skillsChanged();
+        matching.skillsChanged(principal.id());
         if (changeNotifications != null) {
             changeNotifications.notifySkillsUpdated(principal.id(), "removed skill: " + name);
         }
@@ -89,7 +89,7 @@ public class StudentSkillService {
         StudentSkillSuggestion suggestion = ownCurrentSuggestion(principal.id(), suggestionId);
         if (suggestion.getReviewStatus() == SkillReviewStatus.REJECTED)
             throw error(HttpStatus.CONFLICT, "SUGGESTION_ALREADY_REJECTED", "This suggestion has already been removed");
-        if (suggestion.getReviewStatus() == SkillReviewStatus.PENDING) { confirm(suggestion); matching.skillsChanged(); }
+        if (suggestion.getReviewStatus() == SkillReviewStatus.PENDING) { confirm(suggestion); matching.skillsChanged(principal.id()); }
         return response(suggestion.getProfessionalProfile());
     }
 
@@ -116,7 +116,7 @@ public class StudentSkillService {
             pending.forEach(this::confirm);
             suggestions.saveAll(pending);
             suggestions.flush();
-            if(!pending.isEmpty()) matching.skillsChanged();
+            if(!pending.isEmpty()) matching.skillsChanged(principal.id());
         }
         return response(profile);
     }

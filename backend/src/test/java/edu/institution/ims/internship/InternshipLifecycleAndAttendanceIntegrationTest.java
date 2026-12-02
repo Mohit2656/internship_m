@@ -38,6 +38,9 @@ class InternshipLifecycleAndAttendanceIntegrationTest {
     @Autowired UserRepository usersRepo;
     @Autowired InternshipCompletionService completionService;
     @Autowired StudentAttendanceDirectoryService directoryService;
+    @Autowired edu.institution.ims.weeklyprogress.WeeklyProgressService weeklyProgressService;
+    @Autowired edu.institution.ims.monthlyprogress.MonthlyProgressReportRepository monthlyReportsRepo;
+    @Autowired org.springframework.transaction.support.TransactionTemplate txTemplate;
     @Autowired JdbcTemplate jdbc;
     @Autowired MutableClock clock;
 
@@ -113,10 +116,70 @@ class InternshipLifecycleAndAttendanceIntegrationTest {
         try {
             Long sessionId = internship.getOnboarding().getStudent().getAcademicSessionId();
             InternshipCompletionService.Page page = completionService.list(sessionId, null, null, null, 0);
-            assertThat(page.stats().completedInternships()).isGreaterThanOrEqualTo(1);
+            assertThat(page.stats().completionPending()).isGreaterThanOrEqualTo(1);
+            assertThat(page.stats().completedInternships()).isZero();
+            assertThat(page.stats().activeInternships()).isZero();
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
             usersRepo.deleteById(adminUser.getId());
+        }
+    }
+
+    @Test
+    void formallyApprovedCompletion_isCountedAsCompleted_andPreservesAttendanceHistory() {
+        LocalDate start = LocalDate.of(2026, 11, 2);
+        LocalDate end = LocalDate.of(2026, 11, 10);
+        InternshipDetails internship = createInternship(start, end, 1);
+        User student = internship.getOnboarding().getStudent();
+
+        AttendanceRecord historical = new AttendanceRecord(student, internship,
+                start, AttendanceResult.PRESENT, VerificationStatus.VERIFIED, AttendanceSubmissionType.BASIC, NOV_25_INSTANT);
+        attendanceRepo.saveAndFlush(historical);
+
+        User mentorUser = usersRepo.saveAndFlush(new User("mentor-" + UUID.randomUUID() + "@example.edu", "pass", Role.MENTOR, true));
+        User adminUser = usersRepo.saveAndFlush(new User("admin-" + UUID.randomUUID() + "@example.edu", "pass", Role.ADMIN, true));
+        txTemplate.executeWithoutResult(status -> weeklyProgressService.synchronize(internship));
+        jdbc.queryForList("select id from weekly_internship_periods where internship_id=? and active=true", Long.class, internship.getId())
+                .forEach(periodId -> jdbc.update(
+                        "insert into weekly_progress_reports(period_id,work_description,revision,review_status,submitted_at,reviewer_id,reviewed_at) values(?,'Completed weekly work',1,'APPROVED',current_timestamp,?,current_timestamp)",
+                        periodId, mentorUser.getId()));
+        var monthly = new edu.institution.ims.monthlyprogress.MonthlyProgressReport(
+                internship, 1, start, end, "Monthly outcomes", "test-file", "photo.jpg", "image/jpeg", 100, null, null, null, NOV_25_INSTANT);
+        monthly.decide(mentorUser, true, null, NOV_25_INSTANT);
+        monthlyReportsRepo.saveAndFlush(monthly);
+
+        UserPrincipal adminPrincipal = UserPrincipal.from(adminUser);
+        org.springframework.security.core.context.SecurityContext context = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(adminPrincipal, null, adminPrincipal.getAuthorities()));
+        org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+        try {
+            var completed = completionService.decide(adminPrincipal, student.getId(), internship.getId(),
+                    new InternshipCompletionService.Decision(0, "All reports approved"), false);
+            assertThat(completed.status()).isEqualTo("COMPLETED");
+            assertThat(completed.completedAt()).isNotNull();
+
+            Long sessionId = student.getAcademicSessionId();
+            InternshipCompletionService.Page page = completionService.list(sessionId, null, null, null, 0);
+            assertThat(page.stats().completedInternships()).isGreaterThanOrEqualTo(1);
+            assertThat(page.stats().completionPending()).isZero();
+
+            List<AttendanceRecord> preserved = attendanceRepo.findAllByStudentIdAndInternshipIdOrderByAttendanceDateAscIdAsc(
+                    student.getId(), internship.getId());
+            assertThat(preserved).hasSize(1);
+            var totals = directoryService.totals(preserved, internship);
+            assertThat(totals.presentDays()).isEqualTo(1L);
+            assertThat(totals.submittedDays()).isEqualTo(1L);
+            assertThat(attendanceService.today(UserPrincipal.from(student), internship.getId()).submissionOpen()).isFalse();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            jdbc.update("delete from student_notifications where student_user_id = ?", student.getId());
+            jdbc.update("delete from internship_completion_events where internship_id = ?", internship.getId());
+            jdbc.update("delete from monthly_progress_reports where student_internship_id = ?", internship.getId());
+            jdbc.update("delete from weekly_progress_reports where period_id in (select id from weekly_internship_periods where internship_id = ?)", internship.getId());
+            jdbc.update("delete from weekly_internship_periods where internship_id = ?", internship.getId());
+            cleanup();
+            usersRepo.deleteById(adminUser.getId());
+            usersRepo.deleteById(mentorUser.getId());
         }
     }
 

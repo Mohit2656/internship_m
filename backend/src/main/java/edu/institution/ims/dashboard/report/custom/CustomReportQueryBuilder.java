@@ -1,9 +1,12 @@
 package edu.institution.ims.dashboard.report.custom;
 
+import edu.institution.ims.internship.InternshipLifecycle;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,9 +15,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class CustomReportQueryBuilder {
 
     private final CustomReportCatalog catalog;
+    private final Clock clock;
 
     public CustomReportQueryBuilder(CustomReportCatalog catalog) {
+        this(catalog, Clock.system(InternshipLifecycle.INSTITUTIONAL_ZONE));
+    }
+
+    @Autowired
+    public CustomReportQueryBuilder(CustomReportCatalog catalog, Clock clock) {
         this.catalog = catalog;
+        this.clock = clock;
     }
 
     public record BuiltQuery(
@@ -59,6 +69,7 @@ public class CustomReportQueryBuilder {
 
         // Parameter collector and predicate builder
         MapSqlParameterSource params = new MapSqlParameterSource();
+        params.addValue("completionToday", java.sql.Date.valueOf(InternshipLifecycle.today(clock)));
         AtomicInteger paramIndex = new AtomicInteger(0);
         StringBuilder whereClause = new StringBuilder();
 

@@ -19,8 +19,12 @@ import java.util.List;
 
 @Service
 public class DashboardTableExportService {
+    private static final int MAX_EXPORT_ROWS = 50_000;
 
     public ResponseEntity<Resource> exportTable(TableExportRequest request) throws IOException {
+        if (request.rows() != null && request.rows().size() > MAX_EXPORT_ROWS) {
+            throw new IllegalArgumentException("Export row limit exceeded (" + MAX_EXPORT_ROWS + " max)");
+        }
         String format = request.format() != null ? request.format().toUpperCase() : "XLSX";
         String baseFilename = (request.filename() != null && !request.filename().isBlank())
                 ? request.filename()

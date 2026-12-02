@@ -65,17 +65,13 @@ export default function AdminFeedbackPage() {
               />
             )}
           </div>
-          <div className="mt-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3" role="tablist">
+          <div className="mt-6 inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/70" role="tablist">
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "student-feedback"}
               onClick={() => setActiveTab("student-feedback")}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                activeTab === "student-feedback"
-                  ? "bg-blue-700 text-white shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
+              className="px-4 py-2 text-xs font-semibold"
             >
               Student Feedback
             </button>
@@ -84,11 +80,7 @@ export default function AdminFeedbackPage() {
               role="tab"
               aria-selected={activeTab === "direct-messages"}
               onClick={() => setActiveTab("direct-messages")}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                activeTab === "direct-messages"
-                  ? "bg-blue-700 text-white shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
             >
               <span>Direct Messages</span>
               {unreadDmCount > 0 && (

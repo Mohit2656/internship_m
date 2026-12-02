@@ -10,18 +10,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class AuthService {
     private final UserRepository users; private final AuthenticationManager authenticationManager; private final JwtService jwt; private final PasswordEncoder encoder;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CustomUserDetailsService userDetailsService;
     public AuthService(UserRepository users, AuthenticationManager authenticationManager, JwtService jwt, PasswordEncoder encoder) { this.users = users; this.authenticationManager = authenticationManager; this.jwt = jwt; this.encoder = encoder; }
-    @org.springframework.transaction.annotation.Transactional
     public LoginResult login(LoginRequest request) {
-        var user = users.findByEmailForPasswordUpdate(request.email()).orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+        var user = users.findByEmailIgnoreCase(request.email()).orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
         if (!user.isActive()) throw new InactiveAccountException();
-        var authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.email(), request.password()));
-        var principal = (UserPrincipal) authentication.getPrincipal();
-        var current = users.findByIdForPasswordUpdate(principal.id()).orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
-        if (!current.isActive() || !encoder.matches(request.password(), current.getPasswordHash())) throw new BadCredentialsException("Invalid credentials");
-        if (request.role() != null && request.role() != current.getRole())
+        if (!encoder.matches(request.password(), user.getPasswordHash())) throw new BadCredentialsException("Invalid credentials");
+        if (request.role() != null && request.role() != user.getRole())
             throw new org.springframework.security.access.AccessDeniedException("Account does not match the selected login role");
-        principal = UserPrincipal.from(current);
+        var principal = UserPrincipal.from(user);
         return new LoginResult(jwt.create(principal), response(principal));
     }
     public CurrentUserResponse response(UserPrincipal principal) {
@@ -44,6 +42,7 @@ public class AuthService {
         if (encoder.matches(request.newPassword(), user.getPasswordHash())) throw new IllegalArgumentException("Choose a password different from your current password");
         user.changePassword(encoder.encode(request.newPassword()));
         users.save(user);
+        if (userDetailsService != null) userDetailsService.evict(user.getId());
         return jwt.create(UserPrincipal.from(user));
     }
     public record LoginResult(String token, CurrentUserResponse user) { @Override public String toString() { return "LoginResult[redacted]"; } }

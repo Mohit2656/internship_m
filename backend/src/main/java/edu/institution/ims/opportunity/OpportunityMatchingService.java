@@ -86,6 +86,23 @@ public class OpportunityMatchingService {
                 .forEach(opportunity -> generate(opportunity,"SKILL_UPDATE"));
     }
 
+    /** Rebuilds published recommendations only for the editing student's academic session. */
+    @Transactional
+    public void skillsChanged(Long studentUserId) {
+        if (studentUserId == null) {
+            skillsChanged();
+            return;
+        }
+        StudentProfile profile = studentProfiles.findByUserId(studentUserId).orElse(null);
+        if (profile == null) {
+            return;
+        }
+        Long sessionId = profile.getUser() != null ? profile.getUser().getAcademicSessionId() : null;
+        opportunities.findAllCurrentlyAvailable(OpportunityStatus.PUBLISHED, LocalDate.now(clock)).stream()
+                .filter(o -> sessionId == null || Objects.equals(o.getAcademicSessionId(), sessionId))
+                .forEach(opportunity -> generate(opportunity, "SKILL_UPDATE"));
+    }
+
     @Transactional
     public void notifyCandidate(Long opportunityId,Long studentId) {
         Opportunity opportunity=opportunities.findById(opportunityId).orElseThrow(() -> missing("Opportunity"));

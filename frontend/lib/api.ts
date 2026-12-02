@@ -3,7 +3,7 @@ import axios from "axios";
 export const api = axios.create({
   baseURL: "/api/v1",
   withCredentials: true,
-  timeout: 10_000,
+  timeout: 30_000,
   headers: { "Content-Type": "application/json" },
 });
 
@@ -14,6 +14,13 @@ api.interceptors.request.use((config) => {
     } else {
       delete config.headers["Content-Type"];
     }
+    if (!config.timeout || config.timeout <= 30_000) {
+      config.timeout = 120_000;
+    }
+  }
+  const url = config.url ?? "";
+  if ((!config.timeout || config.timeout <= 30_000) && /\/(export|pdf|upload|resume-ai|opportunity-ai|matching)\b/i.test(url)) {
+    config.timeout = 120_000;
   }
   if (typeof window !== "undefined" && config.url?.startsWith("/admin")) {
     const isExcluded =

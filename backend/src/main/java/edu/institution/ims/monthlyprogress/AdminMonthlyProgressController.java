@@ -16,9 +16,11 @@ public class AdminMonthlyProgressController {
     @GetMapping
     public List<MonthlyProgressReportResponse> reports(
             @RequestParam(required = false) Long sessionId,
-            @RequestParam(required = false) Long academicSessionId) {
+            @RequestParam(required = false) Long academicSessionId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
         Long target = sessionId != null ? sessionId : academicSessionId;
-        return service.adminReports(target);
+        return service.adminReports(target, page, size);
     }
 
     @GetMapping("/{reportId}")

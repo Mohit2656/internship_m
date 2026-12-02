@@ -25,10 +25,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 token = authHeader.substring(7).trim();
             }
         }
-        if (token != null && SecurityContextHolder.getContext().getAuthentication() == null && jwt.valid(token)) {
+        if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
-                var principal = users.loadById(jwt.userId(token));
-                if (principal.isEnabled() && jwt.tokenVersion(token) == principal.tokenVersion()) SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+                JwtService.ParsedToken parsed = jwt.parseToken(token);
+                var principal = users.loadById(parsed.userId());
+                if (principal.isEnabled() && parsed.tokenVersion() == principal.tokenVersion()) {
+                    SecurityContextHolder.getContext().setAuthentication(
+                            new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+                }
             } catch (UsernameNotFoundException | IllegalArgumentException | io.jsonwebtoken.JwtException ignored) { }
         }
         chain.doFilter(request, response);

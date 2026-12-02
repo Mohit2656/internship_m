@@ -318,29 +318,25 @@ public class MonthlyProgressService {
         return response(require(id, report -> assignedTo(principal.id(), studentId(report))));
     }
     @Transactional(readOnly = true) public List<MonthlyProgressReportResponse> adminReports() {
-        return adminReports(null);
+        return adminReports(null, null, null);
     }
     @Transactional(readOnly = true) public List<MonthlyProgressReportResponse> adminReports(Long sessionId) {
+        return adminReports(sessionId, null, null);
+    }
+    @Transactional(readOnly = true) public List<MonthlyProgressReportResponse> adminReports(Long sessionId, Integer page, Integer size) {
         Long targetSession = sessionId != null ? sessionId : (sessions != null ? sessions.activeId() : null);
+        List<MonthlyProgressReport> matchedReports = targetSession != null
+                ? reports.findAllActiveBySessionIdOrderBySubmittedAtDesc(targetSession)
+                : reports.findAllActiveOrderBySubmittedAtDesc();
         List<MonthlyProgressReportResponse> result = new ArrayList<>(
-            reports.findAll().stream()
-                .filter(r -> r.getStudentInternship() != null
-                        && !r.getStudentInternship().isDeleted()
-                        && r.getStudentInternship().getOnboarding() != null
-                        && r.getStudentInternship().getOnboarding().getStudent() != null
-                        && r.getStudentInternship().getOnboarding().getStudent().isActive()
-                        && (targetSession == null || java.util.Objects.equals(r.getStudentInternship().getOnboarding().getStudent().getAcademicSessionId(), targetSession)))
-                .sorted(Comparator.comparing(MonthlyProgressReport::getSubmittedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .map(MonthlyProgressService::response).toList()
-        );
+                matchedReports.stream().map(MonthlyProgressService::response).toList());
         Set<Long> reportedInternshipIds = result.stream()
                 .map(MonthlyProgressReportResponse::internshipId)
                 .filter(Objects::nonNull)
                 .collect(java.util.stream.Collectors.toSet());
-        List<User> activeStudents = users.findAllByRoleOrderByEmailAsc(Role.STUDENT).stream()
-                .filter(User::isActive)
-                .filter(u -> targetSession == null || Objects.equals(u.getAcademicSessionId(), targetSession))
-                .toList();
+        List<User> activeStudents = targetSession != null
+                ? users.findAllByRoleAndAcademicSessionIdAndActiveTrueOrderByEmailAsc(Role.STUDENT, targetSession)
+                : users.findAllByRoleOrderByEmailAsc(Role.STUDENT).stream().filter(User::isActive).toList();
         Set<Long> studentIds = activeStudents.stream().map(User::getId).collect(java.util.stream.Collectors.toSet());
         if (!studentIds.isEmpty()) {
             List<InternshipDetails> allInternships = internships.findAllByOnboardingStudentIdIn(studentIds);
@@ -377,6 +373,13 @@ public class MonthlyProgressService {
                     ));
                 }
             }
+        }
+        if (page != null && size != null && size > 0) {
+            int safePage = Math.max(page, 0);
+            int safeSize = Math.min(size, 200);
+            int fromIndex = Math.min(safePage * safeSize, result.size());
+            int toIndex = Math.min(fromIndex + safeSize, result.size());
+            return result.subList(fromIndex, toIndex);
         }
         return result;
     }

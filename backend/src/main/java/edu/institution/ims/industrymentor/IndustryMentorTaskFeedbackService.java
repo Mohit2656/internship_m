@@ -17,11 +17,14 @@ import edu.institution.ims.user.User;
 import edu.institution.ims.user.UserRepository;
 import jakarta.validation.constraints.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -170,6 +173,12 @@ public class IndustryMentorTaskFeedbackService {
     @Autowired(required = false)
     private InternshipDetailsRepository internshipDetails;
 
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    private edu.institution.ims.common.SchedulerLockService schedulerLockService;
+
     public IndustryMentorTaskFeedbackService(
             IndustryMentorStudentAssignmentRepository imAssignments,
             MentorStudentAssignmentRepository facultyAssignments,
@@ -186,9 +195,30 @@ public class IndustryMentorTaskFeedbackService {
     @Transactional(readOnly = true)
     public List<IndustryMentorStudentRow> listAssignedStudents(UserPrincipal principal) {
         requireRole(principal, Role.INDUSTRY_MENTOR);
-        return imAssignments.findAllByIndustryMentorIdAndActiveTrueOrderByStudentEmailAsc(principal.id()).stream()
+        List<User> students = imAssignments.findAllByIndustryMentorIdAndActiveTrueOrderByStudentEmailAsc(principal.id()).stream()
                 .map(IndustryMentorStudentAssignment::getStudent)
                 .filter(User::isActive)
+                .toList();
+        if (students.isEmpty()) {
+            return List.of();
+        }
+        List<Long> studentIds = students.stream().map(User::getId).toList();
+        Map<Long, Long> taskCounts = toCountMap(tasks.countGroupedByMentorAndStudentIds(principal.id(), studentIds));
+        Map<Long, Long> feedbackCounts = toCountMap(feedbackRepo.countGroupedByMentorAndStudentIds(principal.id(), studentIds));
+        Map<Long, List<StudentInternshipOption>> internshipsByStudent = new HashMap<>();
+        if (internshipDetails != null) {
+            for (InternshipDetails d : internshipDetails.findAllByOnboardingStudentIdIn(studentIds)) {
+                if (!d.isDeleted() && d.getOnboarding() != null && d.getOnboarding().getStudent() != null) {
+                    internshipsByStudent
+                            .computeIfAbsent(d.getOnboarding().getStudent().getId(), k -> new ArrayList<>())
+                            .add(new StudentInternshipOption(
+                                    (short) d.getOnboarding().getInternshipNumber(),
+                                    blankToNull(d.getCompanyName())));
+                }
+            }
+            internshipsByStudent.values().forEach(list -> list.sort(Comparator.comparingInt(StudentInternshipOption::internshipNumber)));
+        }
+        return students.stream()
                 .map(student -> {
                     StudentProfile p = student.getStudentProfile();
                     StudentAccount a = student.getStudentAccount();
@@ -207,25 +237,27 @@ public class IndustryMentorTaskFeedbackService {
                             : null;
                     String branchLabel = (p != null && p.getBranch() != null) ? p.getBranch().getLabel() : null;
                     Integer semester = (p != null && p.getSemester() != null) ? p.getSemester() : (a != null ? a.getSemester() : null);
-                    long tCount = tasks.countByIndustryMentorIdAndStudentId(principal.id(), student.getId());
-                    long fCount = feedbackRepo.countByIndustryMentorIdAndStudentId(principal.id(), student.getId());
-                    List<StudentInternshipOption> studentInternships = internshipDetails != null
-                            ? internshipDetails.findAllByOnboardingStudentIdOrderByOnboardingInternshipNumber(student.getId())
-                                    .stream()
-                                    .map(d -> new StudentInternshipOption(
-                                            (short) d.getOnboarding().getInternshipNumber(),
-                                            blankToNull(d.getCompanyName())))
-                                    .toList()
-                            : List.of();
-                    if (studentInternships.isEmpty()) {
-                        studentInternships = List.of(new StudentInternshipOption((short) 1, null));
-                    }
+                    long tCount = taskCounts.getOrDefault(student.getId(), 0L);
+                    long fCount = feedbackCounts.getOrDefault(student.getId(), 0L);
+                    List<StudentInternshipOption> studentInternships = internshipsByStudent.getOrDefault(
+                            student.getId(), List.of(new StudentInternshipOption((short) 1, null)));
                     return new IndustryMentorStudentRow(
                             student.getId(), name, uid, email, mobile, address, branchLabel, semester, tCount, fCount,
                             studentInternships
                     );
                 })
                 .toList();
+    }
+
+    private static Map<Long, Long> toCountMap(List<Object[]> rows) {
+        if (rows == null || rows.isEmpty()) return Map.of();
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row != null && row.length >= 2 && row[0] instanceof Number id && row[1] instanceof Number cnt) {
+                map.put(id.longValue(), cnt.longValue());
+            }
+        }
+        return map;
     }
 
     @Transactional
@@ -287,9 +319,13 @@ public class IndustryMentorTaskFeedbackService {
     }
 
     @Scheduled(cron = "0 0 9 * * *", zone = "Asia/Kolkata")
-    @Transactional
     public void notifyOverdueTasksScheduled() {
-        notifyOverdueTasks(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
+        Runnable job = () -> notifyOverdueTasks(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
+        if (schedulerLockService != null) {
+            schedulerLockService.runWithLock("scheduler:industry-overdue-tasks", job);
+        } else {
+            job.run();
+        }
     }
 
     @Transactional
@@ -473,53 +509,102 @@ public class IndustryMentorTaskFeedbackService {
 
     @Transactional(readOnly = true)
     public List<FeedbackResponse> listFeedbackForAdmin(Long sessionId, Long studentUserId, Long viewerUserId) {
+        return listFeedbackForAdmin(sessionId, studentUserId, viewerUserId, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeedbackResponse> listFeedbackForAdmin(Long sessionId, Long studentUserId, Long viewerUserId, Integer page, Integer size) {
         Long targetSession = sessions != null ? sessions.selectedId(sessionId) : sessionId;
+        if (studentUserId != null) {
+            List<IndustryMentorFeedback> byStudent = feedbackRepo.findAllByStudentIdInOrderByCreatedAtDesc(List.of(studentUserId))
+                    .stream()
+                    .filter(f -> targetSession == null || Objects.equals(f.getAcademicSessionId(), targetSession))
+                    .toList();
+            return toFeedbackResponses(byStudent, viewerUserId);
+        }
+        if (targetSession != null && page != null && size != null && size > 0) {
+            var pageable = org.springframework.data.domain.PageRequest.of(Math.max(page, 0), Math.min(size, 200));
+            return toFeedbackResponses(feedbackRepo.findAllByAcademicSessionIdOrderByCreatedAtDesc(targetSession, pageable).getContent(), viewerUserId);
+        }
         List<IndustryMentorFeedback> rows = targetSession != null
                 ? feedbackRepo.findAllByAcademicSessionIdOrderByCreatedAtDesc(targetSession)
                 : feedbackRepo.findAllByOrderByCreatedAtDesc();
-        List<IndustryMentorFeedback> filtered = rows.stream()
-                .filter(f -> studentUserId == null || f.getStudent().getId().equals(studentUserId))
-                .toList();
-        return toFeedbackResponses(filtered, viewerUserId);
+        return toFeedbackResponses(rows, viewerUserId);
     }
 
-    @Transactional
     public FeedbackResponse acknowledgeFeedback(Long feedbackId, UserPrincipal principal) {
         if (principal == null || !principal.active()
                 || (!Role.MENTOR.name().equals(principal.role()) && !Role.ADMIN.name().equals(principal.role()))) {
             throw new AccessDeniedException("Only Faculty Mentors or III Cell Incharge can acknowledge feedback");
         }
-        IndustryMentorFeedback fb = feedbackRepo.findById(feedbackId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback not found"));
-        if (Role.MENTOR.name().equals(principal.role())) {
-            Set<Long> assigned = facultyAssignedStudentIds(principal.id(), null);
-            if (!assigned.contains(fb.getStudent().getId())) {
-                throw new AccessDeniedException("Student is not assigned to you");
+        record AckContext(Long industryMentorId, Long academicSessionId, int internshipNumber, String studentName,
+                          IndustryMentorFeedbackAcknowledgement existingAck) {}
+
+        AckContext ctx = runInTx(true, () -> {
+            IndustryMentorFeedback fb = feedbackRepo.findById(feedbackId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback not found"));
+            if (Role.MENTOR.name().equals(principal.role())) {
+                Set<Long> assigned = facultyAssignedStudentIds(principal.id(), null);
+                if (!assigned.contains(fb.getStudent().getId())) {
+                    throw new AccessDeniedException("Student is not assigned to you");
+                }
             }
-        }
+            IndustryMentorFeedbackAcknowledgement existing = acknowledgements != null
+                    ? acknowledgements.findByFeedbackIdAndAcknowledgedByUserId(feedbackId, principal.id()).orElse(null)
+                    : null;
+            return new AckContext(
+                    fb.getIndustryMentor().getId(),
+                    fb.getAcademicSessionId(),
+                    fb.getInternshipNumber(),
+                    resolveStudentName(fb.getStudent()),
+                    existing
+            );
+        });
+
         if (acknowledgements != null) {
-            boolean createdNew = acknowledgements.findByFeedbackIdAndAcknowledgedByUserId(feedbackId, principal.id()).isEmpty();
-            IndustryMentorFeedbackAcknowledgement ack = acknowledgements
-                    .findByFeedbackIdAndAcknowledgedByUserId(feedbackId, principal.id())
-                    .orElseGet(() -> acknowledgements.saveAndFlush(
-                            new IndustryMentorFeedbackAcknowledgement(feedbackId, principal.id(), Instant.now())));
-            if (createdNew && notifications != null) {
+            boolean createdNew = false;
+            IndustryMentorFeedbackAcknowledgement ack = ctx.existingAck();
+            if (ack == null) {
+                Instant now = Instant.now();
+                try {
+                    ack = runInTx(false, () -> acknowledgements.saveAndFlush(
+                            new IndustryMentorFeedbackAcknowledgement(feedbackId, principal.id(), now)));
+                    createdNew = true;
+                } catch (DataIntegrityViolationException concurrentInsert) {
+                    ack = runInTx(true, () -> acknowledgements
+                            .findByFeedbackIdAndAcknowledgedByUserId(feedbackId, principal.id())
+                            .orElseThrow(() -> concurrentInsert));
+                }
+            }
+            if (createdNew && ack != null && notifications != null) {
                 String actor = resolveActorLabel(principal);
-                String studentName = resolveStudentName(fb.getStudent());
                 notifications.notifyIndustryMentor(
-                        fb.getIndustryMentor().getId(),
-                        fb.getAcademicSessionId(),
+                        ctx.industryMentorId(),
+                        ctx.academicSessionId(),
                         "im-feedback-ack:" + feedbackId + ":" + principal.id(),
                         "INDUSTRY_FEEDBACK_ACKNOWLEDGED",
                         "Feedback acknowledged",
-                        actor + " acknowledged your feedback for " + studentName
-                                + " (Internship " + fb.getInternshipNumber() + ").",
+                        actor + " acknowledged your feedback for " + ctx.studentName()
+                                + " (Internship " + ctx.internshipNumber() + ").",
                         "/industry-mentor/feedback",
                         ack.getAcknowledgedAt()
                 );
             }
         }
-        return toFeedbackResponses(List.of(fb), principal.id()).get(0);
+        return runInTx(true, () -> {
+            IndustryMentorFeedback fb = feedbackRepo.findById(feedbackId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Feedback not found"));
+            return toFeedbackResponses(List.of(fb), principal.id()).get(0);
+        });
+    }
+
+    private <T> T runInTx(boolean readOnly, java.util.function.Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(readOnly);
+        return tx.execute(status -> action.get());
     }
 
     @Transactional
@@ -670,8 +755,10 @@ public class IndustryMentorTaskFeedbackService {
         Map<Long, String> participantRoles = new HashMap<>();
         if (!participantIds.isEmpty()) {
             if (facultyProfiles != null) {
-                for (Long uid : participantIds) {
-                    facultyProfiles.findByUserId(uid).ifPresent(mp -> participantNames.put(uid, mp.getName()));
+                for (MentorProfile mp : facultyProfiles.findAllByUserIdIn(participantIds)) {
+                    if (mp.getUser() != null) {
+                        participantNames.put(mp.getUser().getId(), mp.getName());
+                    }
                 }
             }
             if (users != null) {

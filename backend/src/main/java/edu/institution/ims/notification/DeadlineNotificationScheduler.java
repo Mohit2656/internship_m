@@ -1,5 +1,7 @@
 package edu.institution.ims.notification;
 
+import edu.institution.ims.common.SchedulerLockService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,11 +17,20 @@ public class DeadlineNotificationScheduler {
     private final NotificationService notifications;
     private final NotificationProperties settings;
     private final Clock clock;
+    @Autowired(required = false)
+    private SchedulerLockService lockService;
     public DeadlineNotificationScheduler(JdbcTemplate jdbc, NotificationService notifications, NotificationProperties settings, Clock clock) {
         this.jdbc=jdbc; this.notifications=notifications; this.settings=settings; this.clock=clock;
     }
     @Scheduled(initialDelayString="${app.notifications.reminders.initial-delay-ms:10000}",fixedDelayString="${app.notifications.reminders.fixed-delay-ms:900000}")
     public void run() {
+        if (lockService != null) {
+            lockService.runWithLock("scheduler:deadline-notifications", this::runInternal);
+        } else {
+            runInternal();
+        }
+    }
+    private void runInternal() {
         LocalDate today=LocalDate.now(clock);
         for(var deadline:settings.getMonthlyReportDeadlines()) {
             try {
