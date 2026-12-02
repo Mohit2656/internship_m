@@ -24,8 +24,6 @@ public class RemoteAttendanceService {
     private final Clock clock;
     private final AttendanceSubmissionService submissions;
     private final AttendanceLocationVerificationService locationVerification;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private edu.institution.ims.googledrive.AttendanceDriveArchiveService driveArchive;
 
     public RemoteAttendanceService(AttendanceRepository attendance, AttendanceEvidenceRepository evidence,
             AttendancePolicyService policies, UserRepository users, CameraImageValidator imageValidator,
@@ -103,18 +101,6 @@ public class RemoteAttendanceService {
         locationVerification.save(savedEvidence, internship, submitted, locationCapturedAt, false, accuracy);
         record.finalizeSubmission(AttendanceReviewResponse.submissionVerificationPassed(record));
         attendance.saveAndFlush(record);
-        if (driveArchive != null) {
-            try {
-                if (photo != null && !photo.isEmpty()) {
-                    driveArchive.enqueueCameraSubmission(record, savedEvidence, photo.getBytes(),
-                            "REMOTE_CAPTURE", edu.institution.ims.googledrive.EvidenceKind.ONLINE_PHOTO);
-                }
-                byte[] attBytes = (workEvidence != null && !workEvidence.isEmpty()) ? workEvidence.getBytes() : null;
-                String attName = workEvidence != null ? workEvidence.getOriginalFilename() : null;
-                String attType = workEvidence != null ? workEvidence.getContentType() : null;
-                driveArchive.enqueueOnlineWorkSummaryAndAttachment(record, savedEvidence, summary, attBytes, attName, attType);
-            } catch (java.io.IOException ignored) {}
-        }
         submissions.notifyMentor(record);
         return AttendanceService.response(record);
     }

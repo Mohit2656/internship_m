@@ -3,7 +3,6 @@
 import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { AttendanceAbsenceOverview } from "@/components/AttendanceAbsenceOverview";
-import { GoogleDriveMonitoringPanel } from "@/components/GoogleDriveMonitoringPanel";
 import { BackButton } from "@/components/BackButton";
 import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
 import { useAcademicSessions } from "@/lib/academic-sessions";
@@ -36,7 +35,6 @@ export default function AdminAttendancePage() {
 
           <div className="mt-6 space-y-6">
             <AttendanceAbsenceOverview role="ADMIN" sessionId={session.selected} />
-            <GoogleDriveMonitoringPanel sessionId={session.selected} />
           </div>
         </main>
       </AppFrame>

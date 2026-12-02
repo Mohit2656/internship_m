@@ -22,8 +22,6 @@ public class PhysicalAttendanceService {
     private final Clock clock;
     private final AttendanceSubmissionService submissions;
     private final AttendanceLocationVerificationService locationVerification;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private edu.institution.ims.googledrive.AttendanceDriveArchiveService driveArchive;
 
     public PhysicalAttendanceService(AttendanceRepository attendance, AttendanceEvidenceRepository evidence,
             InternshipDetailsRepository internships, UserRepository users, CameraImageValidator imageValidator,
@@ -93,12 +91,6 @@ public class PhysicalAttendanceService {
                 internship, submitted, locationCapturedAt, true, accuracyMeters);
         record.finalizeSubmission(AttendanceReviewResponse.submissionVerificationPassed(record));
         attendance.saveAndFlush(record);
-        if (driveArchive != null && photo != null) {
-            try {
-                driveArchive.enqueueCameraSubmission(record, savedEvidence, photo.getBytes(),
-                        "PHYSICAL_CAPTURE", edu.institution.ims.googledrive.EvidenceKind.CAMERA_PHOTO);
-            } catch (java.io.IOException ignored) {}
-        }
         submissions.notifyMentor(record);
         return AttendanceService.response(record);
     }

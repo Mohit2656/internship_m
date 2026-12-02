@@ -24,8 +24,6 @@ public class AttendanceReviewService {
     private final JdbcTemplate jdbc;
     private final NotificationService notifications;
     private final Clock clock;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private edu.institution.ims.googledrive.AttendanceDriveArchiveService driveArchive;
 
     public AttendanceReviewService(AttendanceRepository attendance, AttendanceReviewRepository reviews,
             MentorStudentAssignmentRepository assignments, UserRepository users, JdbcTemplate jdbc,
@@ -76,13 +74,6 @@ public class AttendanceReviewService {
         record.applyMentorDecision(request.status());
         reviews.saveAndFlush(review);
         attendance.saveAndFlush(record);
-        if (driveArchive != null) {
-            if (request.status() == AttendanceReviewStatus.APPROVED) {
-                driveArchive.onAttendanceApproved(record.getId());
-            } else if (request.status() == AttendanceReviewStatus.REJECTED) {
-                driveArchive.onAttendanceRejected(record.getId());
-            }
-        }
         jdbc.update("insert into attendance_review_audit(attendance_id,assignment_id,revision,previous_status,status,reviewer_id,reviewer_name,reviewed_at,reason) values (?,?,?,?,?,?,?,?,?)",
                 id,assignment.getId(),review.getRevision(),previous.status().name(),review.getStatus().name(),actor.getId(),name,Timestamp.from(at),reason);
         String attendanceLink = record.getInternship() != null
