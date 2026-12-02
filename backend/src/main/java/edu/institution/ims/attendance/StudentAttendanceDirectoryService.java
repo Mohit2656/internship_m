@@ -124,12 +124,23 @@ public class StudentAttendanceDirectoryService {
         Map<Long, List<AttendanceRecord>> records = attendance
                 .findAllByStudentIdInOrderByAttendanceDateAscIdAsc(unique.keySet())
                 .stream().collect(Collectors.groupingBy(r -> r.getStudent().getId()));
+        List<Long> allInternshipIds = details.values().stream()
+                .flatMap(List::stream)
+                .filter(i -> !i.isDeleted() && i.getId() != null)
+                .map(InternshipDetails::getId)
+                .distinct()
+                .toList();
+        Map<Long, Map<LocalDate, Set<String>>> exceptionLookup = (exceptions != null && !allInternshipIds.isEmpty())
+                ? buildExceptionLookup(exceptions.findAllByInternshipIdInOrderByExceptionDateDesc(allInternshipIds))
+                : Map.of();
+        Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
+        Map<String, Boolean> policyReadyCache = new HashMap<>();
         return unique.values().stream().flatMap(student -> {
             var profile = student.getStudentProfile();
             var account = student.getStudentAccount();
             String authoritativeUid = profile != null && profile.getUid() != null && !profile.getUid().isBlank()
                     ? profile.getUid().trim()
-                    : (account != null && account.getUid() != null && !account.getUid().isBlank() && !account.getUid().contains("@")
+                    : (account != null && account.getUid() != null && !account.getUid().contains("@") && !account.getUid().isBlank()
                         ? account.getUid().trim() : null);
             List<InternshipDetails> owned = details.getOrDefault(student.getId(), List.of()).stream()
                     .filter(i -> !i.isDeleted())
@@ -139,7 +150,9 @@ public class StudentAttendanceDirectoryService {
                 return java.util.stream.Stream.of(new StudentRow(student.getId(), null, null, authoritativeUid,
                         profile != null ? profile.getStudentName() : account == null ? null : account.getStudentName(),
                         branchLabel, mentors.get(student.getId()),
-                        null, "NOT_SECURED", totals(List.of()), reviewTotals(List.of())));
+                        null, "NOT_SECURED",
+                        totals(List.of(), null, exceptionLookup, hybridConfiguredByInternship, policyReadyCache),
+                        reviewTotals(List.of())));
             return owned.stream().map(internship -> {
                 List<AttendanceRecord> scoped = records.getOrDefault(student.getId(), List.of()).stream()
                         .filter(r -> r.getInternship() != null && r.getInternship().getId().equals(internship.getId()))
@@ -149,7 +162,8 @@ public class StudentAttendanceDirectoryService {
                         profile != null ? profile.getStudentName() : account == null ? null : account.getStudentName(),
                         branchLabel, mentors.get(student.getId()),
                         internship.getCompanyName(),
-                        internship.getOnboarding().getWorkflowStatus().name(), totals(scoped, internship),
+                        internship.getOnboarding().getWorkflowStatus().name(),
+                        totals(scoped, internship, exceptionLookup, hybridConfiguredByInternship, policyReadyCache),
                         reviewTotals(scoped));
             });
         }).toList();
@@ -204,17 +218,19 @@ public class StudentAttendanceDirectoryService {
 
         Long selectedId = selectedInternship != null ? selectedInternship.getId() : null;
         String workingDays = selectedInternship != null ? selectedInternship.getWorkingDays() : null;
-        List<ExceptionSummary> exceptionList = (exceptions != null && selectedInternship != null)
-                ? exceptions.findAllByInternshipIdOrderByExceptionDateDesc(selectedInternship.getId()).stream()
-                        .map(e -> new ExceptionSummary(
-                                e.getId(),
-                                e.getExceptionDate() != null ? e.getExceptionDate().toString() : "",
-                                e.getExceptionType() != null ? e.getExceptionType().name() : "",
-                                e.getReason(),
-                                e.getStatus() != null ? e.getStatus().name() : ""))
-                        .toList()
+        List<AttendanceDailyException> rawExceptions = (exceptions != null && selectedInternship != null)
+                ? exceptions.findAllByInternshipIdOrderByExceptionDateDesc(selectedInternship.getId())
                 : List.of();
-        return new History(studentId, clock.getZone().getId(), totals(records, selectedInternship),
+        List<ExceptionSummary> exceptionList = rawExceptions.stream()
+                .map(e -> new ExceptionSummary(
+                        e.getId(),
+                        e.getExceptionDate() != null ? e.getExceptionDate().toString() : "",
+                        e.getExceptionType() != null ? e.getExceptionType().name() : "",
+                        e.getReason(),
+                        e.getStatus() != null ? e.getStatus().name() : ""))
+                .toList();
+        return new History(studentId, clock.getZone().getId(),
+                totals(records, selectedInternship, buildExceptionLookup(rawExceptions), new HashMap<>(), new HashMap<>()),
                 records.stream().map(AttendanceService::response).toList(), internshipSummaries, selectedId,
                 workingDays, exceptionList);
     }
@@ -224,6 +240,29 @@ public class StudentAttendanceDirectoryService {
     }
 
     public Totals totals(List<AttendanceRecord> records, InternshipDetails fallbackInternship) {
+        Map<Long, Map<LocalDate, Set<String>>> exceptionLookup = Map.of();
+        if (exceptions != null) {
+            Set<Long> ids = new HashSet<>();
+            if (fallbackInternship != null && fallbackInternship.getId() != null) {
+                ids.add(fallbackInternship.getId());
+            }
+            for (AttendanceRecord r : records) {
+                if (r.getInternship() != null && r.getInternship().getId() != null) {
+                    ids.add(r.getInternship().getId());
+                }
+            }
+            if (!ids.isEmpty()) {
+                exceptionLookup = buildExceptionLookup(
+                        exceptions.findAllByInternshipIdInOrderByExceptionDateDesc(new ArrayList<>(ids)));
+            }
+        }
+        return totals(records, fallbackInternship, exceptionLookup, new HashMap<>(), new HashMap<>());
+    }
+
+    private Totals totals(List<AttendanceRecord> records, InternshipDetails fallbackInternship,
+            Map<Long, Map<LocalDate, Set<String>>> exceptionLookup,
+            Map<Long, Boolean> hybridConfiguredByInternship,
+            Map<String, Boolean> policyReadyCache) {
         LocalDate today = edu.institution.ims.internship.InternshipLifecycle.today(clock);
         InternshipDetails internship = fallbackInternship;
         if (internship == null) {
@@ -235,7 +274,6 @@ public class StudentAttendanceDirectoryService {
             }
         }
 
-        Map<Long, Boolean> hybridConfiguredByInternship = new HashMap<>();
         // 1. Student actual submissions (non-automatic, non-deleted, within date
         // bounds)
         Set<LocalDate> submittedDates = new HashSet<>();
@@ -273,14 +311,10 @@ public class StudentAttendanceDirectoryService {
                 boolean workingDay = isWorkingDay(internship, d);
                 boolean holiday = calendar.getHolidays().contains(d);
                 boolean leave = studentId != null && calendar.isExcluded(studentId, d);
-                boolean approvedHoliday = exceptions != null
-                        && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
-                                internship.getId(), d, AttendanceExceptionType.COMPANY_HOLIDAY,
-                                AttendanceExceptionStatus.APPROVED);
-                boolean approvedExtra = exceptions != null
-                        && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
-                                internship.getId(), d, AttendanceExceptionType.EXTRA_WORKDAY,
-                                AttendanceExceptionStatus.APPROVED);
+                boolean approvedHoliday = hasException(exceptionLookup, internship.getId(), d,
+                        AttendanceExceptionType.COMPANY_HOLIDAY, AttendanceExceptionStatus.APPROVED);
+                boolean approvedExtra = hasException(exceptionLookup, internship.getId(), d,
+                        AttendanceExceptionType.EXTRA_WORKDAY, AttendanceExceptionStatus.APPROVED);
 
                 if (approvedHoliday)
                     approvedHolidayDays++;
@@ -292,7 +326,7 @@ public class StudentAttendanceDirectoryService {
                     approvedExtraWorkingDays++;
 
                 if ((workingDay || approvedExtra) && !holiday && !leave && !approvedHoliday
-                        && isTrackedWorkingPolicy(internship, d, hybridConfiguredByInternship)) {
+                        && isTrackedWorkingPolicy(internship, d, hybridConfiguredByInternship, policyReadyCache)) {
                     workingDays++;
                 }
             }
@@ -317,26 +351,21 @@ public class StudentAttendanceDirectoryService {
                 continue;
 
             // If date is a declared holiday (pending or approved), it must not be PRESENT or ABSENT
-            boolean isHolidayException = exceptions != null
-                    && (exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
-                            curInternship.getId(), date, AttendanceExceptionType.COMPANY_HOLIDAY,
-                            AttendanceExceptionStatus.APPROVED)
-                        || exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
-                            curInternship.getId(), date, AttendanceExceptionType.COMPANY_HOLIDAY,
-                            AttendanceExceptionStatus.PENDING));
+            boolean isHolidayException = hasException(exceptionLookup, curInternship.getId(), date,
+                    AttendanceExceptionType.COMPANY_HOLIDAY, AttendanceExceptionStatus.APPROVED)
+                    || hasException(exceptionLookup, curInternship.getId(), date,
+                            AttendanceExceptionType.COMPANY_HOLIDAY, AttendanceExceptionStatus.PENDING);
             if (isHolidayException)
                 continue;
 
             // Exclude if institutional student leave
             if (calendar.isExcluded(record.getStudent().getId(), date)
-                    || !isTrackedWorkingPolicy(curInternship, date, hybridConfiguredByInternship))
+                    || !isTrackedWorkingPolicy(curInternship, date, hybridConfiguredByInternship, policyReadyCache))
                 continue;
 
             boolean isScheduledWorkingDay = isWorkingDay(curInternship, date);
-            boolean isApprovedExtraWork = exceptions != null
-                    && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
-                            curInternship.getId(), date, AttendanceExceptionType.EXTRA_WORKDAY,
-                            AttendanceExceptionStatus.APPROVED);
+            boolean isApprovedExtraWork = hasException(exceptionLookup, curInternship.getId(), date,
+                    AttendanceExceptionType.EXTRA_WORKDAY, AttendanceExceptionStatus.APPROVED);
 
             if (record.getAttendanceResult() == AttendanceResult.PENDING_MENTOR_REVIEW) {
                 pendingCount++;
@@ -371,15 +400,56 @@ public class StudentAttendanceDirectoryService {
                 approvedHolidayDays, totalExtraWorkingDays);
     }
 
-    private boolean isTrackedWorkingPolicy(InternshipDetails internship, LocalDate date,
-            Map<Long, Boolean> hybridConfiguredByInternship) {
-        if (policies.resolve(internship, date).configurationReady()) {
-            return true;
+    private static Map<Long, Map<LocalDate, Set<String>>> buildExceptionLookup(List<AttendanceDailyException> list) {
+        if (list == null || list.isEmpty()) {
+            return Map.of();
         }
-        if (internship.getInternshipMode() != InternshipMode.HYBRID) {
+        Map<Long, Map<LocalDate, Set<String>>> lookup = new HashMap<>();
+        for (AttendanceDailyException e : list) {
+            if (e.getInternship() == null || e.getInternship().getId() == null || e.getExceptionDate() == null
+                    || e.getExceptionType() == null || e.getStatus() == null) {
+                continue;
+            }
+            lookup.computeIfAbsent(e.getInternship().getId(), k -> new HashMap<>())
+                    .computeIfAbsent(e.getExceptionDate(), k -> new HashSet<>())
+                    .add(e.getExceptionType().name() + ":" + e.getStatus().name());
+        }
+        return lookup;
+    }
+
+    private boolean hasException(Map<Long, Map<LocalDate, Set<String>>> lookup, Long internshipId,
+            LocalDate date, AttendanceExceptionType type, AttendanceExceptionStatus status) {
+        if (date == null) {
             return false;
         }
+        if (internshipId == null) {
+            return exceptions != null && exceptions.existsByInternshipIdAndExceptionDateAndExceptionTypeAndStatus(
+                    null, date, type, status);
+        }
+        if (lookup == null) {
+            return false;
+        }
+        Map<LocalDate, Set<String>> byDate = lookup.get(internshipId);
+        if (byDate == null) {
+            return false;
+        }
+        Set<String> keys = byDate.get(date);
+        return keys != null && keys.contains(type.name() + ":" + status.name());
+    }
+
+    private boolean isTrackedWorkingPolicy(InternshipDetails internship, LocalDate date,
+            Map<Long, Boolean> hybridConfiguredByInternship, Map<String, Boolean> policyReadyCache) {
+        if (internship.getInternshipMode() != InternshipMode.HYBRID) {
+            return policies.resolve(internship, date).configurationReady();
+        }
         Long id = internship.getId();
+        String cacheKey = id != null && date != null ? id + ":" + date.getDayOfWeek().name() : null;
+        boolean resolvedReady = cacheKey != null
+                ? policyReadyCache.computeIfAbsent(cacheKey, k -> policies.resolve(internship, date).configurationReady())
+                : policies.resolve(internship, date).configurationReady();
+        if (resolvedReady) {
+            return true;
+        }
         boolean configured = id != null && hybridConfiguredByInternship.computeIfAbsent(id,
                 policies::hasConfiguredHybridSchedule);
         return !configured;

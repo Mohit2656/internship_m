@@ -37,9 +37,11 @@ public class AdminIndustryUpdatesController {
             @RequestParam(required = false) Long academicSessionId,
             @RequestParam(required = false) Long sessionId,
             @RequestParam(required = false) Long studentUserId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
             @AuthenticationPrincipal UserPrincipal principal) {
         Long target = academicSessionId != null ? academicSessionId : sessionId;
-        return service.listFeedbackForAdmin(target, studentUserId, principal != null ? principal.id() : null);
+        return service.listFeedbackForAdmin(target, studentUserId, principal != null ? principal.id() : null, page, size);
     }
 
     @PostMapping("/feedback/{feedbackId}/acknowledge")

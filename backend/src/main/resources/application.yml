@@ -7,6 +7,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/internship_management}
     username: ${DB_USERNAME:ims_user}
     password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:30}
+      minimum-idle: ${DB_POOL_MIN_IDLE:10}
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:10000}
+      idle-timeout: 300000
+      max-lifetime: 1800000
   jpa:
     hibernate:
       ddl-auto: validate
@@ -59,7 +65,7 @@ app:
     # Returned by today's attendance policy so the browser uses the same configured limit.
     max-gps-accuracy-meters: ${ATTENDANCE_MAX_GPS_ACCURACY_METERS:1000}
     max-location-age-seconds: ${ATTENDANCE_MAX_LOCATION_AGE_SECONDS:300}
-    max-image-size-bytes: ${ATTENDANCE_MAX_IMAGE_SIZE_BYTES:30971520}
+    max-image-size-bytes: ${ATTENDANCE_MAX_IMAGE_SIZE_BYTES:20971520}
     max-metadata-location-difference-meters: ${ATTENDANCE_MAX_METADATA_LOCATION_DIFFERENCE_METERS:100}
     max-metadata-age-seconds: ${ATTENDANCE_MAX_METADATA_AGE_SECONDS:600}
     ai-session-duration-seconds: ${ATTENDANCE_AI_SESSION_DURATION_SECONDS:180}

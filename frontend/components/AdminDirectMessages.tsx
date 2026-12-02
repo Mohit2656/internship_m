@@ -237,21 +237,21 @@ export function AdminDirectMessages({
                     key={mentor.userId}
                     type="button"
                     onClick={() => selectMentor(mentor.userId)}
-                    className={`w-full rounded-xl border p-3.5 text-left transition ${
+                    className={`selection-item w-full rounded-xl border p-3.5 text-left transition ${
                       isSelected
-                        ? "border-blue-600 bg-blue-50/70"
-                        : "border-slate-200 bg-white hover:bg-slate-50"
+                        ? "border-blue-600 bg-blue-50/80 ring-1 ring-blue-600 dark:border-blue-500 dark:bg-blue-950/40"
+                        : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {mentor.name || mentor.email}
                         </div>
-                        <div className="text-xs text-slate-600">
+                        <div className="truncate text-xs text-slate-600 dark:text-slate-400">
                           {mentor.companyName || "—"}
                         </div>
-                        <div className="text-[11px] text-slate-500">{mentor.email}</div>
+                        <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{mentor.email}</div>
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         {unreadCount > 0 && (
@@ -281,7 +281,7 @@ export function AdminDirectMessages({
         <section className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-7">
           {!selectedMentor ? (
             <div className="flex h-full min-h-[22rem] items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-sm text-slate-500">
-              Click an Industry Mentor&apos;s name on the left to open their individual conversation history or start a new conversation.
+              Select an Industry Mentor from the list to open their individual conversation history or start a new conversation.
             </div>
           ) : (
             <div className="flex h-full flex-col">

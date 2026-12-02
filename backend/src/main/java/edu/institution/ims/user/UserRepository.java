@@ -33,6 +33,8 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
     @EntityGraph(attributePaths = {"studentProfile", "studentAccount"})
     List<User> findAllByRoleOrderByEmailAsc(Role role);
+    @EntityGraph(attributePaths = {"studentProfile", "studentAccount"})
+    List<User> findAllByRoleAndAcademicSessionIdAndActiveTrueOrderByEmailAsc(Role role, Long academicSessionId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id in :ids order by u.id")
     List<User> findAllByIdForAssignmentUpdate(@Param("ids") Collection<Long> ids);

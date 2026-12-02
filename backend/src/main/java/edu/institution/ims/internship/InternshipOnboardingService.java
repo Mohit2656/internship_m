@@ -159,9 +159,30 @@ public class InternshipOnboardingService {
         return onboardings.findByStudentId(studentId).map(this::response).orElseGet(InternshipOnboardingService::notSecuredResponse);
     }
 
+    public Map<Long, OnboardingResponse> responsesByStudentId(Collection<Long> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) return Map.of();
+        List<InternshipOnboarding> list = onboardings.findAllByStudentIdInAndInternshipNumber(studentIds, (short) 1);
+        if (list.isEmpty()) return Map.of();
+        List<Long> onboardingIds = list.stream().map(InternshipOnboarding::getId).toList();
+        Map<Long, Map<DocumentType, InternshipDocument>> docsByOnboarding = documents
+                .findAllByOnboardingIdInOrderByDocumentType(onboardingIds).stream()
+                .collect(Collectors.groupingBy(d -> d.getOnboarding().getId(),
+                        Collectors.toMap(InternshipDocument::getDocumentType, Function.identity(), (a, b) -> a)));
+        Map<Long, OnboardingResponse> result = new HashMap<>();
+        for (InternshipOnboarding onboarding : list) {
+            result.put(onboarding.getStudent().getId(),
+                    toResponse(onboarding, docsByOnboarding.getOrDefault(onboarding.getId(), Map.of())));
+        }
+        return result;
+    }
+
     public OnboardingResponse response(InternshipOnboarding onboarding) {
         Map<DocumentType, InternshipDocument> uploaded = documents.findAllByOnboardingIdOrderByDocumentType(onboarding.getId()).stream()
                 .collect(Collectors.toMap(InternshipDocument::getDocumentType, Function.identity()));
+        return toResponse(onboarding, uploaded);
+    }
+
+    private OnboardingResponse toResponse(InternshipOnboarding onboarding, Map<DocumentType, InternshipDocument> uploaded) {
         List<DocumentResponse> documentResponses = Arrays.stream(DocumentType.values()).map(type -> documentResponse(type, uploaded.get(type))).toList();
         // Document replacements have their own student timestamp, including legacy uploads
         // that did not change the onboarding workflow status.

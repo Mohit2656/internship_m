@@ -79,20 +79,26 @@ public class AdminStudentService {
             query.distinct(true); return predicate;
         };
         var result=users.findAll(spec, PageRequest.of(safePage, safeSize, Sort.by("email").ascending()));
+        java.util.List<Long> pageUserIds = result.getContent().stream().map(User::getId).toList();
         java.util.Map<Long, java.time.Instant[]> activity=new java.util.HashMap<>();
-        if(!result.isEmpty()) new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(
+        java.util.Map<Long, edu.institution.ims.internship.dto.OnboardingResponse> onboardingsByStudent = java.util.Map.of();
+        if(!pageUserIds.isEmpty()) {
+            onboardingsByStudent = onboardingService.responsesByStudentId(pageUserIds);
+            new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(
                 "select u.id,r.uploaded_at,d.updated_at as internship_at,l.updated_at as workplace_at from users u "
                 + "left join student_professional_profiles p on p.student_user_id=u.id "
                 + "left join student_resumes r on r.professional_profile_id=p.id and r.is_active=true "
                 + "left join internship_onboarding o on o.student_user_id=u.id and o.internship_number=1 left join internship_details d on d.onboarding_id=o.id "
                 + "left join internship_locations l on l.internship_id=d.id where u.id in (:ids)",
-                java.util.Map.of("ids",result.getContent().stream().map(User::getId).toList()),
+                java.util.Map.of("ids", pageUserIds),
                 (org.springframework.jdbc.core.RowCallbackHandler) row -> {
                     java.time.Instant[] times=new java.time.Instant[3];
                     for(int i=0;i<3;i++) { var stamp=row.getTimestamp(i+2); times[i]=stamp==null?null:stamp.toInstant(); }
                     activity.put(row.getLong("id"),times);
                 });
-        return PagedResponse.from(result.map(user -> summary(user,activity.getOrDefault(user.getId(),new java.time.Instant[3]))));
+        }
+        final var onboardingMap = onboardingsByStudent;
+        return PagedResponse.from(result.map(user -> summary(user, activity.getOrDefault(user.getId(), new java.time.Instant[3]), onboardingMap.get(user.getId()))));
     }
     private static jakarta.persistence.criteria.Predicate attentionPredicate(AttentionCategory attention, jakarta.persistence.criteria.CriteriaBuilder cb,
             jakarta.persistence.criteria.Join<User, StudentProfile> profile, jakarta.persistence.criteria.Join<User, InternshipOnboarding> onboarding,
@@ -120,10 +126,9 @@ public class AdminStudentService {
                 profile == null ? null : profileService.responseWithMentor(profile), aadhaar,
                 onboardingService.getForStudent(userId), detailsService.findForStudentOrNull(userId));
     }
-    private AdminStudentSummaryResponse summary(User user, java.time.Instant[] activity) {
+    private AdminStudentSummaryResponse summary(User user, java.time.Instant[] activity, edu.institution.ims.internship.dto.OnboardingResponse preloadedOnboarding) {
         StudentProfile p = user.getStudentProfile();
-        InternshipOnboarding onboarding = user.getInternshipOnboarding();
-        var internship = onboarding == null ? InternshipOnboardingService.notSecuredResponse() : onboardingService.response(onboarding);
+        var internship = preloadedOnboarding != null ? preloadedOnboarding : InternshipOnboardingService.notSecuredResponse();
         StudentAccount account = user.getStudentAccount();
         return new AdminStudentSummaryResponse(user.getId(), user.getEmail(), p == null ? account == null ? null : account.getStudentName() : p.getStudentName(), p == null ? account == null ? null : account.getUid() : p.getUid(),
                 p == null ? null : p.getRollNumber(),

@@ -185,9 +185,13 @@ public class WeeklyProgressService {
                                 + "where i.deleted_at is null and a.mentor_user_id=? and o.workflow_status='INTERNSHIP_DETAILS_COMPLETE' and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
                                 + sessionFilter + ") order by i.id",
                         Long.class, principal.id());
-        // Backfill old registrations using the same idempotent path as a new
-        // registration.
-        for (Long id : ids) {
+        // Backfill only registrations that do not yet have active weekly_internship_periods.
+        List<Long> missingIds = ids.isEmpty() ? List.of()
+                : new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).queryForList(
+                        "select i.id from internship_details i where i.id in (:ids) "
+                                + "and not exists (select 1 from weekly_internship_periods p where p.internship_id=i.id and p.active=true)",
+                        Map.of("ids", ids), Long.class);
+        for (Long id : missingIds) {
             lockInternship(id);
             internships.findById(id).ifPresent(internship -> {
                 LocalDate effectiveEnd = internship.isEarlyTerminated() && internship.getTerminatedAt() != null

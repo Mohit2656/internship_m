@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FeedbackAcknowledgementSummary from "@/components/FeedbackAcknowledgementSummary";
+import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { api } from "@/lib/api";
 import { IndustryMentorFeedback } from "@/lib/industry-mentor-accounts";
 
@@ -27,6 +28,7 @@ export function FeedbackDirectory({
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [ackingId, setAckingId] = useState<number | null>(null);
+  const ackingInFlight = useRef<Set<number>>(new Set());
   const [replyOpenId, setReplyOpenId] = useState<number | null>(null);
   const [replyTextById, setReplyTextById] = useState<Record<number, string>>({});
   const [replyingId, setReplyingId] = useState<number | null>(null);
@@ -54,6 +56,8 @@ export function FeedbackDirectory({
   }, [load]);
 
   async function acknowledge(feedbackId: number) {
+    if (ackingInFlight.current.has(feedbackId)) return;
+    ackingInFlight.current.add(feedbackId);
     setAckingId(feedbackId);
     setError("");
     try {
@@ -64,6 +68,7 @@ export function FeedbackDirectory({
     } catch {
       setError("Could not acknowledge feedback.");
     } finally {
+      ackingInFlight.current.delete(feedbackId);
       setAckingId(null);
     }
   }
@@ -380,9 +385,13 @@ export function FeedbackDirectory({
                           type="button"
                           disabled={ackingId === entry.id}
                           onClick={() => void acknowledge(entry.id)}
-                          className="rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                         >
-                          {ackingId === entry.id ? "Acknowledging…" : "Acknowledge"}
+                          {ackingId === entry.id ? (
+                            <LoadingSpinner label="Acknowledging…" />
+                          ) : (
+                            "Acknowledge"
+                          )}
                         </button>
                       </>
                     )}

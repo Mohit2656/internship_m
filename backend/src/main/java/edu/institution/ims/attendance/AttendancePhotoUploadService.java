@@ -3,16 +3,22 @@ package edu.institution.ims.attendance;
 import edu.institution.ims.internship.*;
 import edu.institution.ims.security.UserPrincipal;
 import edu.institution.ims.user.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.*;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
 public class AttendancePhotoUploadService {
+    private static final Semaphore OCR_SEMAPHORE = new Semaphore(4);
     private final AttendanceRepository attendance;
     private final AttendanceEvidenceRepository evidence;
     private final InternshipDetailsRepository internships;
@@ -23,6 +29,8 @@ public class AttendancePhotoUploadService {
     private final Clock clock;
     private final AttendanceSubmissionService submissions;
     private final AttendanceLocationVerificationService locationVerification;
+    @Autowired(required = false)
+    private PlatformTransactionManager transactionManager;
 
     public AttendancePhotoUploadService(AttendanceRepository attendance,
                                        AttendanceEvidenceRepository evidence,
@@ -46,43 +54,36 @@ public class AttendancePhotoUploadService {
         this.locationVerification = locationVerification;
     }
 
-    @Transactional
     public AttendanceResponse submitUploadedPhoto(UserPrincipal principal, Long internshipId, MultipartFile photo) {
-        User student = users.findByIdForAttendanceUpdate(principal.id())
-                .filter(user -> user.getRole() == Role.STUDENT)
-                .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "STUDENT_REQUIRED", "Only a student may submit attendance"));
-
-        InternshipDetails internship = internshipId == null
-                ? eligibleInternship(student.getId())
-                : internships.findByIdAndOnboardingStudentId(internshipId, student.getId())
-                .orElseThrow(() -> error(HttpStatus.CONFLICT, "ATTENDANCE_NOT_ELIGIBLE", "Selected internship is unavailable"));
-
-        if (internship.isEarlyTerminated()) {
-            throw error(HttpStatus.CONFLICT, "INTERNSHIP_TERMINATED", "This internship has ended early and cannot accept attendance.");
-        }
-        if (internship.isDeleted()) {
-            throw error(HttpStatus.CONFLICT, "INTERNSHIP_DELETED", "This internship is no longer active.");
-        }
-
         LocalDate today = InternshipLifecycle.today(clock);
-        policies.requireAttendanceActive(internship, today);
-        policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
-        ResolvedAttendancePolicy resolvedPolicy = policies.resolve(internship, today);
-        if (internship.getInternshipMode() != InternshipMode.HYBRID && resolvedPolicy != null && (resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.REMOTE
-                || resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.UNAVAILABLE)) {
-            throw error(HttpStatus.CONFLICT, "ATTENDANCE_EVIDENCE_REQUIRED",
-                    "Uploaded photo attendance is only permitted on office/geofence-verified workdays");
-        }
 
-        // Prefer original EXIF. If any required EXIF field is absent, read a visible
-        // geotag overlay from the pixels and require mentor review.
+        // Phase 1: Read-only eligibility check (no PESSIMISTIC_WRITE lock or long DB tx during image/OCR work)
+        runInTx(true, () -> {
+            User student = users.findById(principal.id())
+                    .or(() -> users.findByIdForAttendanceUpdate(principal.id()))
+                    .filter(user -> user.getRole() == Role.STUDENT)
+                    .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "STUDENT_REQUIRED", "Only a student may submit attendance"));
+            InternshipDetails internship = resolveEligibleInternship(student.getId(), internshipId);
+            policies.requireAttendanceActive(internship, today);
+            policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
+            ResolvedAttendancePolicy resolvedPolicy = policies.resolve(internship, today);
+            if (internship.getInternshipMode() != InternshipMode.HYBRID && resolvedPolicy != null
+                    && (resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.REMOTE
+                            || resolvedPolicy.verificationMethod() == AttendanceVerificationMethod.UNAVAILABLE)) {
+                throw error(HttpStatus.CONFLICT, "ATTENDANCE_EVIDENCE_REQUIRED",
+                        "Uploaded photo attendance is only permitted on office/geofence-verified workdays");
+            }
+            return null;
+        });
+
+        // Phase 2: EXIF extraction and bounded OCR outside any DB transaction
         PhotoMetadata exif = photoExtractor.extractAvailable(photo);
         PhotoMetadata metadata;
         if (exif.hasGpsCoordinates() && exif.hasCaptureDate() && exif.hasCaptureTime()) {
             metadata = exif;
         } else {
             try {
-                GeotagOcrResult visible = geotagOcrExtractor.extract(photo);
+                GeotagOcrResult visible = extractVisibleGeotagBounded(photo);
                 if (exif.hasGpsCoordinates()) {
                     BigDecimal disagreement = PhysicalVerificationPolicy.haversineMeters(
                             exif.latitude(), exif.longitude(), visible.latitude(), visible.longitude());
@@ -113,68 +114,117 @@ public class AttendancePhotoUploadService {
         Instant captureInstant = metadata.captureDate() == null || metadata.captureTime() == null ? null
                 : metadata.captureDate().atTime(metadata.captureTime())
                     .atZone(PhotoMetadataExtractor.INSTITUTIONAL_ZONE).toInstant();
-
-        // 4. Validate GPS location against approved workplace
-        InternshipLocation workplace = locationVerification.requireApprovedWorkplace(internship);
-        BigDecimal distance = PhysicalVerificationPolicy.haversineMeters(metadata.latitude(), metadata.longitude(),
-                workplace.getLatitude(), workplace.getLongitude());
-
-        boolean insideRadius = distance.compareTo(workplace.getGeofenceRadiusMeters()) <= 0;
-
         SubmissionLocation submissionLocation = SubmissionLocation.require(metadata.latitude(), metadata.longitude(), null);
+        String contentType = photo.getContentType() != null ? photo.getContentType().toLowerCase() : "image/jpeg";
+        long photoSize = photo.getSize();
 
-        // Uploaded-photo attendance is decided by the approved workplace geofence.
-        // OCR and EXIF are coordinate sources; neither source changes a passing
-        // distance check into a manual review.
-        VerificationStatus verificationStatus = insideRadius ? VerificationStatus.VERIFIED : VerificationStatus.UNVERIFIED;
-        VerificationReason verificationReason = insideRadius
-                ? VerificationReason.VERIFIED_GEOFENCE
-                : VerificationReason.OUTSIDE_GEOFENCE;
+        final PhotoMetadata resolvedMetadata = metadata;
+        // Phase 3: Short transactional write phase with PESSIMISTIC_WRITE lock
+        return runInTx(false, () -> {
+            User student = users.findByIdForAttendanceUpdate(principal.id())
+                    .filter(user -> user.getRole() == Role.STUDENT)
+                    .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "STUDENT_REQUIRED", "Only a student may submit attendance"));
+            InternshipDetails internship = resolveEligibleInternship(student.getId(), internshipId);
+            policies.requireAttendanceActive(internship, today);
+            policies.requireSubmissionOpen(student.getId(), internship.getId(), today);
 
-        AttendanceRecord record = submissions.record(student, internship, today,
-                verificationStatus, AttendanceSubmissionType.PHYSICAL_CAPTURE);
+            InternshipLocation workplace = locationVerification.requireApprovedWorkplace(internship);
+            BigDecimal distance = PhysicalVerificationPolicy.haversineMeters(resolvedMetadata.latitude(), resolvedMetadata.longitude(),
+                    workplace.getLatitude(), workplace.getLongitude());
 
-        ValidatedCameraImage validatedImage = new ValidatedCameraImage(
-                photo.getContentType() != null ? photo.getContentType().toLowerCase() : "image/jpeg",
-                photo.getSize(),
-                metadata.source() == PhotoLocationSource.EXIF ? captureInstant : null,
-                metadata.source() == PhotoLocationSource.EXIF ? metadata.latitude() : null,
-                metadata.source() == PhotoLocationSource.EXIF ? metadata.longitude() : null
-        );
+            boolean insideRadius = distance.compareTo(workplace.getGeofenceRadiusMeters()) <= 0;
+            VerificationStatus verificationStatus = insideRadius ? VerificationStatus.VERIFIED : VerificationStatus.UNVERIFIED;
+            VerificationReason verificationReason = insideRadius
+                    ? VerificationReason.VERIFIED_GEOFENCE
+                    : VerificationReason.OUTSIDE_GEOFENCE;
 
-        PhysicalEvidenceInput evidenceInput = new PhysicalEvidenceInput(
-                metadata.latitude(), metadata.longitude(), null, validatedImage
-        );
+            AttendanceRecord record = submissions.record(student, internship, today,
+                    verificationStatus, AttendanceSubmissionType.PHYSICAL_CAPTURE);
 
-        VerificationDecision decision = new VerificationDecision(
-                verificationStatus,
-                verificationReason,
-                distance,
-                insideRadius,
-                true
-        );
+            ValidatedCameraImage validatedImage = new ValidatedCameraImage(
+                    contentType,
+                    photoSize,
+                    resolvedMetadata.source() == PhotoLocationSource.EXIF ? captureInstant : null,
+                    resolvedMetadata.source() == PhotoLocationSource.EXIF ? resolvedMetadata.latitude() : null,
+                    resolvedMetadata.source() == PhotoLocationSource.EXIF ? resolvedMetadata.longitude() : null
+            );
 
-        Instant serverTime = clock.instant();
-        AiVerificationDecision aiDecision = new AiVerificationDecision(
-                null, null, true, true, true, true, insideRadius,
-                metadata.source() == PhotoLocationSource.EXIF ? "photo-upload-exif" : "photo-upload-visible-geotag-ocr",
-                serverTime, verificationReason
-        );
-        AttendanceEvidence capturedEvidence = new AttendanceEvidence(record, evidenceInput, workplace, decision, aiDecision, serverTime);
-        capturedEvidence.recordPhotoMetadata(metadata);
+            PhysicalEvidenceInput evidenceInput = new PhysicalEvidenceInput(
+                    resolvedMetadata.latitude(), resolvedMetadata.longitude(), null, validatedImage
+            );
 
-        AttendanceEvidence savedEvidence = capturedEvidence;
-        locationVerification.saveUploadedPhoto(savedEvidence, internship, submissionLocation, captureInstant,
-                insideRadius ? LocationVerificationStatus.VERIFIED : LocationVerificationStatus.OUTSIDE_RADIUS,
-                distance, insideRadius);
+            VerificationDecision decision = new VerificationDecision(
+                    verificationStatus,
+                    verificationReason,
+                    distance,
+                    insideRadius,
+                    true
+            );
 
-        record.finalizeSubmission(insideRadius);
-        attendance.saveAndFlush(record);
+            Instant serverTime = clock.instant();
+            AiVerificationDecision aiDecision = new AiVerificationDecision(
+                    null, null, true, true, true, true, insideRadius,
+                    resolvedMetadata.source() == PhotoLocationSource.EXIF ? "photo-upload-exif" : "photo-upload-visible-geotag-ocr",
+                    serverTime, verificationReason
+            );
+            AttendanceEvidence capturedEvidence = new AttendanceEvidence(record, evidenceInput, workplace, decision, aiDecision, serverTime);
+            capturedEvidence.recordPhotoMetadata(resolvedMetadata);
 
-        submissions.notifyMentor(record);
+            locationVerification.saveUploadedPhoto(capturedEvidence, internship, submissionLocation, captureInstant,
+                    insideRadius ? LocationVerificationStatus.VERIFIED : LocationVerificationStatus.OUTSIDE_RADIUS,
+                    distance, insideRadius);
 
-        // Photo bytes are NOT stored permanently; image stream is closed and discarded.
-        return AttendanceService.response(record);
+            record.finalizeSubmission(insideRadius);
+            attendance.saveAndFlush(record);
+
+            submissions.notifyMentor(record);
+
+            // Photo bytes are NOT stored permanently; image stream is closed and discarded.
+            return AttendanceService.response(record);
+        });
+    }
+
+    private GeotagOcrResult extractVisibleGeotagBounded(MultipartFile photo) {
+        boolean acquired = false;
+        try {
+            acquired = OCR_SEMAPHORE.tryAcquire(30, TimeUnit.SECONDS);
+            if (!acquired) {
+                throw error(HttpStatus.SERVICE_UNAVAILABLE, "OCR_BUSY",
+                        "Photo verification is busy. Please try again in a few seconds.");
+            }
+            return geotagOcrExtractor.extract(photo);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw error(HttpStatus.SERVICE_UNAVAILABLE, "OCR_INTERRUPTED",
+                    "Photo verification was interrupted. Please try again.");
+        } finally {
+            if (acquired) {
+                OCR_SEMAPHORE.release();
+            }
+        }
+    }
+
+    private InternshipDetails resolveEligibleInternship(Long studentId, Long internshipId) {
+        InternshipDetails internship = internshipId == null
+                ? eligibleInternship(studentId)
+                : internships.findByIdAndOnboardingStudentId(internshipId, studentId)
+                        .orElseThrow(() -> error(HttpStatus.CONFLICT, "ATTENDANCE_NOT_ELIGIBLE", "Selected internship is unavailable"));
+        if (internship.isEarlyTerminated()) {
+            throw error(HttpStatus.CONFLICT, "INTERNSHIP_TERMINATED", "This internship has ended early and cannot accept attendance.");
+        }
+        if (internship.isDeleted()) {
+            throw error(HttpStatus.CONFLICT, "INTERNSHIP_DELETED", "This internship is no longer active.");
+        }
+        return internship;
+    }
+
+    private <T> T runInTx(boolean readOnly, Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(readOnly);
+        return tx.execute(status -> action.get());
     }
 
     private InternshipDetails eligibleInternship(Long studentId) {
