@@ -21,6 +21,8 @@ const groups: Array<{ heading: string; items: Item[] }> = [
     heading: "Internship Management",
     items: [
       { href: "/mentor/progress", label: "Progress", nested: "/mentor/progress" },
+      { href: "/mentor/assigned-tasks", label: "Assigned Tasks" },
+      { href: "/mentor/feedback", label: "Feedback" },
       { href: "/mentor/documents", label: "Documents" },
     ],
   },

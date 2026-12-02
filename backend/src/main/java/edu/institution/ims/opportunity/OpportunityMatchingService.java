@@ -90,6 +90,11 @@ public class OpportunityMatchingService {
     public void notifyCandidate(Long opportunityId,Long studentId) {
         Opportunity opportunity=opportunities.findById(opportunityId).orElseThrow(() -> missing("Opportunity"));
         StudentProfile student=studentProfiles.findByUserId(studentId).orElseThrow(() -> missing("Student"));
+        Long oppSession = opportunity.getAcademicSessionId();
+        Long stuSession = student.getUser() != null ? student.getUser().getAcademicSessionId() : null;
+        if (!Objects.equals(oppSession, stuSession)) {
+            throw new OpportunityException(HttpStatus.CONFLICT, "SESSION_MISMATCH", "Student does not belong to the opportunity's academic session");
+        }
         notifications.create(studentId,"opportunity-candidate-contact:"+opportunityId+":"+studentId,
                 "OPPORTUNITY_MATCH","Opportunity recommended by III Cell",
                 "III Cell recommends that you review "+opportunity.getTitle()+" at "+opportunity.getCompanyName()+". This is a recommendation, not company selection.",
@@ -113,9 +118,10 @@ public class OpportunityMatchingService {
 
     @Transactional(readOnly=true)
     public Candidate ownScore(UserPrincipal principal, Long opportunityId) {
-        Opportunity opportunity=opportunities.findActiveForStudentById(opportunityId,OpportunityStatus.PUBLISHED,LocalDate.now(clock))
-                .orElseThrow(() -> missing("Active opportunity"));
         StudentProfile profile=studentProfiles.findByUserId(principal.id()).orElse(null);
+        Long stuSession = profile != null && profile.getUser() != null ? profile.getUser().getAcademicSessionId() : null;
+        Opportunity opportunity=opportunities.findActiveForStudentByIdInSession(opportunityId,OpportunityStatus.PUBLISHED,stuSession,LocalDate.now(clock))
+                .orElseThrow(() -> missing("Active opportunity"));
         if(profile==null) return new Candidate(principal.id(),null,null,null,0,0,"UNKNOWN",List.of("Complete the institutional profile to verify eligibility"),
                 List.of(),opportunitySkills.findAllByOpportunityIdOrderByRequirementTypeAscDisplayNameAsc(opportunityId).stream()
                     .filter(s -> s.getRequirementType()==OpportunitySkillType.REQUIRED).map(OpportunitySkill::getDisplayName).toList(),List.of(),List.of(),false,false,false);
@@ -123,7 +129,8 @@ public class OpportunityMatchingService {
     }
 
     private Run generate(Opportunity opportunity, String trigger) {
-        List<Candidate> candidates=evaluate(opportunity,studentProfiles.findAllActiveStudentCandidates());
+        List<StudentProfile> sessionCandidates = studentProfiles.findAllActiveStudentCandidatesBySession(opportunity.getAcademicSessionId());
+        List<Candidate> candidates=evaluate(opportunity,sessionCandidates);
         Report report=new Report(opportunity.getTitle(),opportunity.getCompanyName(),SCORING,threshold,candidates);
         Instant at=clock.instant();
         GeneratedKeyHolder key=new GeneratedKeyHolder();

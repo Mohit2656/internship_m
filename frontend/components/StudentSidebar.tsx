@@ -22,6 +22,7 @@ const groups: Array<{ heading: string; items: Item[] }> = [
     heading: "Academics",
     items: [
       { href: "/student/progress-reports", label: "Progress Reports" },
+      { href: "/student/assigned-tasks", label: "Assigned Tasks" },
       { href: "/student/opportunities", label: "Opportunities" },
       // { href: "/student/skill-gaps", label: "Skill Gaps" },
     ],

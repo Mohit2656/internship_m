@@ -33,7 +33,7 @@ export default function AdminAttendancePage() {
             )}
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 space-y-6">
             <AttendanceAbsenceOverview role="ADMIN" sessionId={session.selected} />
           </div>
         </main>

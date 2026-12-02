@@ -15,15 +15,18 @@ public class StudentOpportunityController {
             OpportunityInterestService interests) { this.service = service; this.matchService = matchService; this.interests = interests; }
 
     @GetMapping
-    public PagedResponse<StudentOpportunitySummary> list(@RequestParam(required = false) String search,
+    public PagedResponse<StudentOpportunitySummary> list(@AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) String search,
             @RequestParam(required = false) OpportunityMode mode,
             @RequestParam(defaultValue = "NEWEST") StudentOpportunitySort sort,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "12") int size) {
-        return service.list(search, mode, sort, page, size);
+        return service.list(principal, search, mode, sort, page, size);
     }
 
     @GetMapping("/{id}")
-    public StudentOpportunityDetail detail(@PathVariable Long id) { return service.detail(id); }
+    public StudentOpportunityDetail detail(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id) {
+        return service.detail(principal, id);
+    }
 
     @GetMapping("/{id}/match")
     public StudentOpportunityMatchResponse match(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long id) {

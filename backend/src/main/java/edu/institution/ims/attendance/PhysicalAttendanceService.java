@@ -86,7 +86,8 @@ public class PhysicalAttendanceService {
                 aiDecision.reason(), null, null, null);
         AttendanceRecord record = submissions.record(student, internship, today,
                 decision.status(), AttendanceSubmissionType.PHYSICAL_CAPTURE);
-        locationVerification.save(new AttendanceEvidence(record, input, null, decision, aiDecision, serverTime),
+        AttendanceEvidence savedEvidence = new AttendanceEvidence(record, input, null, decision, aiDecision, serverTime);
+        locationVerification.save(savedEvidence,
                 internship, submitted, locationCapturedAt, true, accuracyMeters);
         record.finalizeSubmission(AttendanceReviewResponse.submissionVerificationPassed(record));
         attendance.saveAndFlush(record);

@@ -29,13 +29,14 @@ public class OpportunityInterestService {
 
     @Transactional
     public InterestStatus express(UserPrincipal principal, Long opportunityId) {
+        User student = users.findById(principal.id()).filter(value -> value.getRole() == Role.STUDENT && value.isActive())
+                .orElseThrow(() -> new OpportunityException(HttpStatus.FORBIDDEN, "STUDENT_REQUIRED", "An active student account is required"));
         Opportunity opportunity = opportunities.findByIdForUpdate(opportunityId)
                 .filter(value -> value.getStatus() == OpportunityStatus.PUBLISHED)
+                .filter(value -> Objects.equals(value.getAcademicSessionId(), student.getAcademicSessionId()))
                 .filter(value -> value.getApplicationDeadline() == null || !value.getApplicationDeadline().isBefore(LocalDate.now()))
                 .orElseThrow(() -> new OpportunityException(HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Active opportunity was not found"));
         if (!interests.existsByOpportunityIdAndStudentId(opportunityId, principal.id())) {
-            User student = users.findById(principal.id()).filter(value -> value.getRole() == Role.STUDENT && value.isActive())
-                    .orElseThrow(() -> new OpportunityException(HttpStatus.FORBIDDEN, "STUDENT_REQUIRED", "An active student account is required"));
             interests.save(new OpportunityInterest(opportunity, student));
         }
         return new InterestStatus(opportunityId, true);

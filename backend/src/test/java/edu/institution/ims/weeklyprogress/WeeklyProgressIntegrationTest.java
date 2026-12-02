@@ -138,12 +138,28 @@ class WeeklyProgressIntegrationTest {
 
     @Test void optionalPdfIsScopedToReportAndAssignedMentorAndCanBeReplacedOnlyOnRejectedResubmission() throws Exception {
         var first=first(); byte[] original="%PDF-1.4\nweekly original".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] jpeg=new byte[]{(byte)0xFF,(byte)0xD8,(byte)0xFF,(byte)0xE0,0,16,'J','F','I','F'};
+        byte[] png=new byte[]{(byte)0x89,'P','N','G',13,10,26,10};
         mvc.perform(multipart("/api/v1/student/weekly-progress/{id}",first.id())
                 .file(new MockMultipartFile("workDescription","","text/plain","Weekly work".getBytes()))
-                .file(new MockMultipartFile("reportPdf","weekly.pdf","application/pdf",original)).with(user(principal)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.reportPdfOriginalName").value("weekly.pdf"));
+                .file(new MockMultipartFile("reportPdf","weekly.pdf","application/pdf",original))
+                .file(new MockMultipartFile("photo1","work1.jpg","image/jpeg",jpeg))
+                .file(new MockMultipartFile("photo2","work2.png","image/png",png))
+                .with(user(principal)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reportPdfOriginalName").value("weekly.pdf"))
+                .andExpect(jsonPath("$.photo1OriginalName").value("work1.jpg"))
+                .andExpect(jsonPath("$.photo2OriginalName").value("work2.png"));
         mvc.perform(get("/api/v1/student/weekly-progress/{id}/attachment",first.id()).with(user(principal)))
                 .andExpect(status().isOk()).andExpect(content().bytes(original));
+        mvc.perform(get("/api/v1/student/weekly-progress/{id}/photo/1",first.id()).with(user(principal)))
+                .andExpect(status().isOk()).andExpect(content().bytes(jpeg));
+        mvc.perform(get("/api/v1/mentor/weekly-progress/{id}/photo/2",first.id()).with(user(reviewer)))
+                .andExpect(status().isOk()).andExpect(content().bytes(png));
+        mvc.perform(get("/api/v1/admin/weekly-progress/{id}/photo/1",first.id()).with(user(UserPrincipal.from(admin))))
+                .andExpect(status().isOk()).andExpect(content().bytes(jpeg));
+        mvc.perform(get("/api/v1/mentor/weekly-progress/{id}/photo/1",first.id()).with(user(UserPrincipal.from(otherMentor))))
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/mentor/weekly-progress/{id}/attachment",first.id()).with(user(reviewer)))
                 .andExpect(status().isOk()).andExpect(content().bytes(original));
         mvc.perform(get("/api/v1/mentor/weekly-progress/{id}/attachment",first.id()).with(user(UserPrincipal.from(otherMentor))))
@@ -156,8 +172,16 @@ class WeeklyProgressIntegrationTest {
         assertThat(studentGenerated.getContentAsByteArray()).startsWith("%PDF".getBytes());
         try(var studentDocument=org.apache.pdfbox.pdmodel.PDDocument.load(studentGenerated.getContentAsByteArray());
                 var mentorDocument=org.apache.pdfbox.pdmodel.PDDocument.load(mentorGenerated.getContentAsByteArray())) {
+            String mentorText = new org.apache.pdfbox.text.PDFTextStripper().getText(mentorDocument);
             assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(studentDocument))
-                    .isEqualTo(new org.apache.pdfbox.text.PDFTextStripper().getText(mentorDocument));
+                    .isEqualTo(mentorText);
+            assertThat(mentorText).contains("PHOTOGRAPH 1", "PHOTOGRAPH 2");
+        }
+        var adminGenerated=mvc.perform(get("/api/v1/admin/weekly-progress/{id}/pdf",first.id()).with(user(UserPrincipal.from(admin))))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF)).andReturn().getResponse();
+        try(var adminDocument=org.apache.pdfbox.pdmodel.PDDocument.load(adminGenerated.getContentAsByteArray())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(adminDocument))
+                    .contains("PHOTOGRAPH 1", "PHOTOGRAPH 2");
         }
         mvc.perform(get("/api/v1/mentor/weekly-progress/{id}/pdf",first.id()).with(user(UserPrincipal.from(otherMentor))))
                 .andExpect(status().isNotFound());
@@ -170,6 +194,25 @@ class WeeklyProgressIntegrationTest {
                 .andExpect(jsonPath("$.reportPdfOriginalName").value("corrected.pdf"));
         mvc.perform(get("/api/v1/student/weekly-progress/{id}/attachment",first.id()).with(user(principal)))
                 .andExpect(status().isOk()).andExpect(content().bytes(replacement));
+    }
+
+    @Test void twoPhotosAreRequiredForHttpSubmission() throws Exception {
+        var first=first();
+        byte[] jpeg=new byte[]{(byte)0xFF,(byte)0xD8,(byte)0xFF,(byte)0xE0,0,16,'J','F','I','F'};
+        mvc.perform(post("/api/v1/student/weekly-progress/{id}",first.id()).with(user(principal))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"workDescription\":\"No photos\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/v1/student/weekly-progress/{id}",first.id())
+                .file(new MockMultipartFile("workDescription","","text/plain","Only one photo".getBytes()))
+                .file(new MockMultipartFile("photo1","work1.jpg","image/jpeg",jpeg))
+                .with(user(principal)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/v1/student/weekly-progress/{id}",first.id())
+                .file(new MockMultipartFile("workDescription","","text/plain","Invalid photo".getBytes()))
+                .file(new MockMultipartFile("photo1","work1.jpg","image/jpeg",jpeg))
+                .file(new MockMultipartFile("photo2","bad.jpg","image/jpeg","not-an-image".getBytes()))
+                .with(user(principal)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test void futureWeeksRejectSubmissionWithoutEventsOrNotifications() {

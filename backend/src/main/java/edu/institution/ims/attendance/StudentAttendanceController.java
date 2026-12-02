@@ -74,6 +74,7 @@ public class StudentAttendanceController {
     public ResponseEntity<AttendanceResponse> submitRemoteToday(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
+            @RequestPart(value = "workEvidence", required = false) MultipartFile workEvidence,
             @RequestPart(value = "aiEvidence", required = false) @Valid AiVerificationEvidenceRequest aiEvidence,
             jakarta.servlet.http.HttpServletRequest request) {
         Long resolvedId = parseId(firstParam(request, "internshipId"));
@@ -83,7 +84,7 @@ public class StudentAttendanceController {
         BigDecimal resolvedAcc = parseBigDecimal(firstParam(request, "accuracy"), "accuracy");
         Instant resolvedLocTime = parseInstant(firstParam(request, "locationCapturedAt"), "locationCapturedAt");
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(remoteService.submitToday(principal, resolvedId, photo, aiEvidence, resolvedSummary, resolvedLat, resolvedLon, resolvedAcc, resolvedLocTime));
+                .body(remoteService.submitToday(principal, resolvedId, photo, aiEvidence, resolvedSummary, resolvedLat, resolvedLon, resolvedAcc, resolvedLocTime, workEvidence));
     }
 
     private static String firstParam(jakarta.servlet.http.HttpServletRequest request, String name) {

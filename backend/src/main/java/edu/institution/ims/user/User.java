@@ -36,8 +36,10 @@ public class User {
     public Long getId() { return id; }
     public Long getAcademicSessionId() { return academicSessionId; }
     public void assignAcademicSession(Long id) {
-        if (role != Role.STUDENT || academicSessionId != null || id == null) throw new IllegalStateException("Only an unassigned student can receive an academic session");
-        academicSessionId=id;
+        if ((role != Role.STUDENT && role != Role.MENTOR && role != Role.INDUSTRY_MENTOR) || academicSessionId != null || id == null) {
+            throw new IllegalStateException("Only an unassigned student or mentor can receive an academic session");
+        }
+        academicSessionId = id;
     }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
@@ -53,6 +55,13 @@ public class User {
     public void recreateMentorAccount(String passwordHash) {
         if (role != Role.MENTOR || active) throw new IllegalStateException("Only inactive mentor accounts may be created again");
         resetPassword(passwordHash);
+        this.active = true;
+    }
+    public void recreateIndustryMentorAccount(String passwordHash, boolean requireChange) {
+        if (role != Role.INDUSTRY_MENTOR || active) throw new IllegalStateException("Only inactive industry mentor accounts may be created again");
+        this.passwordHash = passwordHash;
+        this.mustChangePassword = requireChange;
+        this.tokenVersion++;
         this.active = true;
     }
     public void changePassword(String passwordHash) { this.passwordHash = passwordHash; this.mustChangePassword = false; this.tokenVersion++; }

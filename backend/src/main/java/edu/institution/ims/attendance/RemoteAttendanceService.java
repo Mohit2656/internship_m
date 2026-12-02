@@ -63,6 +63,13 @@ public class RemoteAttendanceService {
     public AttendanceResponse submitToday(UserPrincipal principal,Long internshipId, MultipartFile photo,
             AiVerificationEvidenceRequest aiEvidence, String workSummary, BigDecimal latitude,
             BigDecimal longitude, BigDecimal accuracy, Instant locationCapturedAt) {
+        return submitToday(principal, internshipId, photo, aiEvidence, workSummary, latitude, longitude, accuracy, locationCapturedAt, null);
+    }
+
+    @Transactional
+    public AttendanceResponse submitToday(UserPrincipal principal,Long internshipId, MultipartFile photo,
+            AiVerificationEvidenceRequest aiEvidence, String workSummary, BigDecimal latitude,
+            BigDecimal longitude, BigDecimal accuracy, Instant locationCapturedAt, MultipartFile workEvidence) {
         String summary = validateSummary(workSummary);
         ValidatedCameraImage image = imageValidator.validate(photo);
         User student = users.findByIdForAttendanceUpdate(principal.id()).filter(user -> user.getRole() == Role.STUDENT)
@@ -89,9 +96,9 @@ public class RemoteAttendanceService {
         VerificationReason reason = aiDecision.reason();
         AttendanceRecord record = submissions.record(student, internship, today,
                 status, AttendanceSubmissionType.REMOTE_CAPTURE);
-        AttendanceEvidence captured = new AttendanceEvidence(record, image, summary, null, reason, aiDecision, serverTime);
-        captured.recordSubmissionLocation(submitted.latitude(), submitted.longitude(), submitted.accuracyMeters());
-        locationVerification.save(captured, internship, submitted, locationCapturedAt, false, accuracy);
+        AttendanceEvidence savedEvidence = new AttendanceEvidence(record, image, summary, null, reason, aiDecision, serverTime);
+        savedEvidence.recordSubmissionLocation(submitted.latitude(), submitted.longitude(), submitted.accuracyMeters());
+        locationVerification.save(savedEvidence, internship, submitted, locationCapturedAt, false, accuracy);
         record.finalizeSubmission(AttendanceReviewResponse.submissionVerificationPassed(record));
         attendance.saveAndFlush(record);
         submissions.notifyMentor(record);

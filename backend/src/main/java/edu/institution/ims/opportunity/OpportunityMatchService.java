@@ -4,6 +4,9 @@ import edu.institution.ims.professionalprofile.*;
 import edu.institution.ims.security.UserPrincipal;
 import edu.institution.ims.studentprofile.StudentProfile;
 import edu.institution.ims.studentprofile.StudentProfileRepository;
+import edu.institution.ims.user.User;
+import edu.institution.ims.user.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +22,7 @@ public class OpportunityMatchService {
     private final OpportunityMatchClient client;
     private final ResumeCorrectionService corrections;
     private final SkillNormalizer normalizer;
+    @Autowired(required = false) private UserRepository users;
 
     public OpportunityMatchService(OpportunityRepository opportunities, OpportunitySkillRepository opportunitySkills,
             StudentProfileRepository studentProfiles, StudentProfessionalProfileRepository professionalProfiles,
@@ -33,7 +37,10 @@ public class OpportunityMatchService {
 
     @Transactional(readOnly = true)
     public StudentOpportunityMatchResponse match(UserPrincipal principal, Long opportunityId) {
-        Opportunity opportunity = opportunities.findActiveForStudentById(opportunityId, OpportunityStatus.PUBLISHED, LocalDate.now())
+        Long studentSessionId = (principal != null && principal.id() != null && users != null)
+                ? users.findById(principal.id()).map(User::getAcademicSessionId).orElse(null)
+                : null;
+        Opportunity opportunity = opportunities.findActiveForStudentByIdInSession(opportunityId, OpportunityStatus.PUBLISHED, studentSessionId, LocalDate.now())
                 .orElseThrow(() -> new OpportunityException(HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Active opportunity was not found"));
         StudentProfile institutional = studentProfiles.findByUserId(principal.id()).orElse(null);
         StudentOpportunityMatchResponse.Eligibility eligibility = eligibility(opportunity, institutional);

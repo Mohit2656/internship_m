@@ -38,13 +38,18 @@ public class DeadlineNotificationScheduler {
                 }
             } catch(RuntimeException failure) { LoggerFactory.getLogger(getClass()).error("Monthly deadline reminder failed; will retry",failure); }
         }
-        var students=jdbc.queryForList("select id from users where role='STUDENT' and active=true",Long.class);
-        jdbc.query("select id,title,application_deadline from opportunities where status='PUBLISHED' and application_deadline between ? and ?", rs -> {
+        jdbc.query("select id,title,application_deadline,academic_session_id from opportunities where status='PUBLISHED' and application_deadline between ? and ?", rs -> {
             LocalDate due=rs.getDate("application_deadline").toLocalDate(); String stage=stage(today,due);
-            if(stage!=null) for(Long owner:students) {
-                try { remind(owner,"opportunity:"+rs.getLong("id"),rs.getString("title"),due,stage,
-                        due.isBefore(today)?"/student/opportunities":"/student/opportunities/"+rs.getLong("id")); }
-                catch(RuntimeException failure) { LoggerFactory.getLogger(getClass()).error("Opportunity deadline reminder failed; will retry",failure); }
+            Long oppSessionId=rs.getObject("academic_session_id", Long.class);
+            if(stage!=null) {
+                var sessionStudents = oppSessionId != null
+                        ? jdbc.queryForList("select id from users where role='STUDENT' and active=true and academic_session_id=?",Long.class,oppSessionId)
+                        : jdbc.queryForList("select id from users where role='STUDENT' and active=true and academic_session_id is null",Long.class);
+                for(Long owner:sessionStudents) {
+                    try { remind(owner,"opportunity:"+rs.getLong("id"),rs.getString("title"),due,stage,
+                            due.isBefore(today)?"/student/opportunities":"/student/opportunities/"+rs.getLong("id")); }
+                    catch(RuntimeException failure) { LoggerFactory.getLogger(getClass()).error("Opportunity deadline reminder failed; will retry",failure); }
+                }
             }
         },java.sql.Date.valueOf(today.minusDays(1)),java.sql.Date.valueOf(today.plusDays(7)));
     }

@@ -52,8 +52,11 @@ public class AttendanceExceptionController {
 
     @GetMapping("/admin/attendance/exceptions")
     @PreAuthorize("hasRole('ADMIN')")
-    public List<AttendanceExceptionResponse> getAdminExceptions() {
-        return exceptionService.getAllExceptionsForAdmin();
+    public List<AttendanceExceptionResponse> getAdminExceptions(
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) Long academicSessionId) {
+        Long target = sessionId != null ? sessionId : academicSessionId;
+        return exceptionService.getAllExceptionsForAdmin(target);
     }
 
     @PostMapping("/admin/attendance/exceptions/{id}/review")

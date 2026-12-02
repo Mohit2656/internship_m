@@ -25,7 +25,14 @@ public class AuthService {
         return new LoginResult(jwt.create(principal), response(principal));
     }
     public CurrentUserResponse response(UserPrincipal principal) {
-        String label = switch (principal.role()) { case "ADMIN" -> "III Cell Incharge"; case "STUDENT" -> "Student"; case "HOD" -> "HOD"; case "MENTOR" -> "Mentor"; default -> principal.role(); };
+        String label = switch (principal.role()) {
+            case "ADMIN" -> "III Cell Incharge";
+            case "STUDENT" -> "Student";
+            case "HOD" -> "HOD";
+            case "MENTOR" -> "Mentor";
+            case "INDUSTRY_MENTOR" -> "Industry Mentor";
+            default -> principal.role();
+        };
         return new CurrentUserResponse(principal.id(), principal.email(), principal.role(), label, principal.mustChangePassword());
     }
     @org.springframework.transaction.annotation.Transactional

@@ -39,9 +39,10 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui.html"
                         ).permitAll()
-                        .requestMatchers("/api/v1/auth/change-password").hasAnyRole("STUDENT", "MENTOR")
+                        .requestMatchers("/api/v1/auth/change-password").hasAnyRole("STUDENT", "MENTOR", "INDUSTRY_MENTOR")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/mentor/**").hasRole("MENTOR")
+                        .requestMatchers("/api/v1/industry-mentor/**").hasRole("INDUSTRY_MENTOR")
                         .requestMatchers("/api/v1/student/**").hasRole("STUDENT")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> write(mapper, res, 401, "UNAUTHORIZED", "Authentication is required"))

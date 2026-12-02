@@ -8,6 +8,13 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  if (typeof FormData !== "undefined" && config.data instanceof FormData && config.headers) {
+    if (typeof config.headers.delete === "function") {
+      config.headers.delete("Content-Type");
+    } else {
+      delete config.headers["Content-Type"];
+    }
+  }
   if (typeof window !== "undefined" && config.url?.startsWith("/admin")) {
     const isExcluded =
       config.url.startsWith("/admin/academic-sessions") ||
@@ -27,6 +34,6 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-export type Role = "ADMIN" | "STUDENT" | "MENTOR";
+export type Role = "ADMIN" | "STUDENT" | "MENTOR" | "INDUSTRY_MENTOR";
 export type AuthUser = { id: number; email: string; role: Role; roleLabel: string; mustChangePassword: boolean };
 export type ApiError = { code?: string; message?: string; fieldErrors?: Record<string, string> };

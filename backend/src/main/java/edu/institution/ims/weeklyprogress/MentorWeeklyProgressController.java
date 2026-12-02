@@ -24,6 +24,10 @@ public class MentorWeeklyProgressController {
             @PathVariable Long periodId,@RequestParam(defaultValue="false") boolean download) {
         return MonthlyProgressDownloads.response(service.mentorAttachment(principal,periodId),!download);
     }
+    @GetMapping("/{periodId}/photo/{slot}") public ResponseEntity<?> photo(@AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long periodId,@PathVariable int slot,@RequestParam(defaultValue="false") boolean download) {
+        return MonthlyProgressDownloads.response(service.mentorPhoto(principal,periodId,slot),!download);
+    }
     @GetMapping("/{periodId}/pdf") public ResponseEntity<?> pdf(@AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long periodId) {
         return MonthlyProgressDownloads.response(service.mentorPdf(principal,periodId),false);

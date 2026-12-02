@@ -31,7 +31,7 @@ public class AdminTalentDiscoveryService {
         Opportunity opportunity = activeOpportunity(opportunityId);
 
         String cleanSearch = clean(search);
-        List<StudentProfile> candidates = studentProfiles.findAllActiveStudentCandidates().stream()
+        List<StudentProfile> candidates = studentProfiles.findAllActiveStudentCandidatesBySession(opportunity.getAcademicSessionId()).stream()
                 .filter(profile -> cleanSearch == null || contains(profile.getStudentName(), cleanSearch) || contains(profile.getUid(), cleanSearch))
                 .filter(profile -> branch == null || profile.getBranch() == branch)
                 .filter(profile -> semester == null || profile.getSemester() == semester)
@@ -59,7 +59,7 @@ public class AdminTalentDiscoveryService {
             throw new OpportunityException(HttpStatus.BAD_REQUEST, "INVALID_FILTER", "Use a valid semester");
         Opportunity opportunity = activeOpportunity(opportunityId);
         String cleanSearch = clean(search);
-        List<StudentProfile> candidates = studentProfiles.findAllActiveStudentCandidates().stream()
+        List<StudentProfile> candidates = studentProfiles.findAllActiveStudentCandidatesBySession(opportunity.getAcademicSessionId()).stream()
                 .filter(profile -> cleanSearch == null || contains(profile.getStudentName(), cleanSearch) || contains(profile.getUid(), cleanSearch))
                 .filter(profile -> branch == null || profile.getBranch() == branch)
                 .filter(profile -> semester == null || profile.getSemester() == semester)

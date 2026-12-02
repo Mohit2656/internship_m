@@ -123,6 +123,7 @@ export function TodayAttendanceCard({
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoUrl, setPhotoUrl] = useState("");
   const [dailyWorkSummary, setDailyWorkSummary] = useState("");
+  const [workEvidenceFile, setWorkEvidenceFile] = useState<File | null>(null);
   const [aiSession, setAiSession] = useState<AiVerificationSession | null>(null);
   const [aiState, setAiState] = useState<EdgeAiFrameState | null>(null);
   const [aiError, setAiError] = useState("");
@@ -599,6 +600,7 @@ export function TodayAttendanceCard({
     form.append("submittedAt", submittedAt);
     appendAiEvidence(form);
     form.append("dailyWorkSummary", summary);
+    if (workEvidenceFile) form.append("workEvidence", workEvidenceFile);
     if(internshipId) form.append("internshipId",String(internshipId));
     try {
       const { data } = await api.post<Attendance>("/student/attendance/today/remote", form, {
@@ -614,6 +616,7 @@ export function TodayAttendanceCard({
       stopCamera();
       setFlowOpen(false);
       setDailyWorkSummary("");
+      setWorkEvidenceFile(null);
     } catch (cause) {
       setError(parseAttendanceError(cause));
     } finally { setSubmitting(false); }
@@ -1129,6 +1132,18 @@ export function TodayAttendanceCard({
                 <div className="mt-1 flex justify-between text-xs text-slate-500">
                   <span>{dailyWorkSummary.trim().length < 20 ? `Minimum 20 characters required (${20 - dailyWorkSummary.trim().length} more needed)` : "Minimum character requirement met"}</span>
                   <span>{dailyWorkSummary.trim().length} / 1000 characters</span>
+                </div>
+                <div className="mt-3">
+                  <label htmlFor="online-work-evidence" className="block text-xs font-medium text-slate-700">
+                    Supporting Work Evidence (Optional — PDF, image, doc, zip)
+                  </label>
+                  <input
+                    id="online-work-evidence"
+                    type="file"
+                    accept="image/*,.pdf,.doc,.docx,.txt,.zip"
+                    onChange={(event) => setWorkEvidenceFile(event.target.files?.[0] ?? null)}
+                    className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-50"
+                  />
                 </div>
               </div>
             )}

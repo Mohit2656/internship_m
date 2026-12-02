@@ -29,14 +29,14 @@ public class SystemMatchedStudentService {
 
     @Transactional(readOnly = true)
     public Response forOpportunity(Long opportunityId) {
-        if (!opportunities.existsById(opportunityId))
-            throw new OpportunityException(HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Opportunity was not found");
+        Opportunity opportunity = opportunities.findById(opportunityId)
+                .orElseThrow(() -> new OpportunityException(HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Opportunity was not found"));
         List<OpportunitySkill> required = opportunitySkills
                 .findAllByOpportunityIdOrderByRequirementTypeAscDisplayNameAsc(opportunityId).stream()
                 .filter(skill -> skill.getRequirementType() == OpportunitySkillType.REQUIRED).toList();
         if (required.isEmpty()) return new Response(false, "Skill match unavailable", List.of());
 
-        List<StudentProfile> candidates = studentProfiles.findAllActiveStudentCandidates();
+        List<StudentProfile> candidates = studentProfiles.findAllActiveStudentCandidatesBySession(opportunity.getAcademicSessionId());
         List<Long> studentIds = candidates.stream().map(profile -> profile.getUser().getId()).toList();
         Map<Long, StudentProfessionalProfile> profilesByStudent = new HashMap<>();
         professionalProfiles.findAllByStudentIdIn(studentIds)

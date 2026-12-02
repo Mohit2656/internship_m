@@ -6,7 +6,10 @@ export type InternshipWeek = {
   submissionStatus: "SUBMITTED" | "NOT_SUBMITTED"; status: WeeklyStatus; workDescription: string | null;
   revision: number; submittedAt: string | null; reviewerId: number | null; reviewerEmail: string | null;
   reviewedAt: string | null; rejectionReason: string | null; reportPdfOriginalName: string | null;
-  reportPdfSize: number | null; attendanceSubmitted: number;
+  reportPdfSize: number | null;
+  photo1OriginalName?: string | null; photo1Size?: number | null;
+  photo2OriginalName?: string | null; photo2Size?: number | null;
+  attendanceSubmitted: number;
   attendancePresent: number; attendanceGpsVerified: number; history: WeeklyEvent[];
 };
 export type WeeklyOverview = { internshipId: number; companyName: string; internshipStart: string; internshipEnd: string; totalWeeks: number; calculationRule: string; weeks: InternshipWeek[] };

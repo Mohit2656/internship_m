@@ -29,6 +29,8 @@ export function WeeklyProgress({ scope, internshipId, sessionId }: { scope: Scop
   const [description, setDescription] = useState("");
   const [reason, setReason] = useState("");
   const [reportPdf, setReportPdf] = useState<File | null>(null);
+  const [photo1, setPhoto1] = useState<File | null>(null);
+  const [photo2, setPhoto2] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloadingReport, setDownloadingReport] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -59,12 +61,19 @@ export function WeeklyProgress({ scope, internshipId, sessionId }: { scope: Scop
   }, [weeks]);
 
   function open(week: InternshipWeek, action: "submit" | "reject") {
-    setSelected({ week, action }); setDescription(week.workDescription ?? ""); setReason(""); setReportPdf(null); setError(""); setNotice("");
+    setSelected({ week, action }); setDescription(week.workDescription ?? ""); setReason(""); setReportPdf(null); setPhoto1(null); setPhoto2(null); setError(""); setNotice("");
   }
+  const hasRequiredPhotos = (week: InternshipWeek) =>
+    Boolean((photo1 || (week.revision > 0 && week.photo1OriginalName)) && (photo2 || (week.revision > 0 && week.photo2OriginalName)));
+
   async function save(event?: FormEvent, approved?: InternshipWeek) {
     event?.preventDefault();
     const week = approved ?? selected?.week;
     if (!week || (!approved && selected?.action === "reject" && !reason.trim()) || (!approved && selected?.action === "submit" && !description.trim())) return;
+    if (!approved && selected?.action === "submit" && !hasRequiredPhotos(week)) {
+      setError("Please upload two photos (Photo 1 and Photo 2) with your weekly progress report.");
+      return;
+    }
     const action = approved ? "approve" : selected?.action;
     const actionKey = `weekly:${week.internshipId}:${week.id}:${action}`;
     if (actionPending.current.has(actionKey)) return;
@@ -74,9 +83,16 @@ export function WeeklyProgress({ scope, internshipId, sessionId }: { scope: Scop
       if (action === "submit") {
         const form = new FormData(); form.append("workDescription", description.trim());
         if (week.revision) form.append("revision", String(week.revision));
-        if (reportPdf) form.append("reportPdf", reportPdf); body = form;
+        if (reportPdf) form.append("reportPdf", reportPdf);
+        if (photo1) form.append("photo1", photo1);
+        if (photo2) form.append("photo2", photo2);
+        body = form;
       } else body = { revision: week.revision, ...(action === "reject" ? { reason: reason.trim() } : {}) };
-      const response = await api.post<InternshipWeek>(action === "submit" ? `/student/weekly-progress/${week.id}` : `/mentor/weekly-progress/${week.id}/${action}`, body);
+      const response = await api.post<InternshipWeek>(
+        action === "submit" ? `/student/weekly-progress/${week.id}` : `/mentor/weekly-progress/${week.id}/${action}`,
+        body,
+        action === "submit" ? { headers: { "Content-Type": "multipart/form-data" }, timeout: 120_000 } : undefined
+      );
       setWeeks(current => current.map(item => item.id === week.id ? response.data : item));
       setSelected(null);
       setNotice(action === "submit" ? "Weekly report submitted to your faculty mentor for review." : action === "approve" ? "Weekly report approved." : "Weekly report rejected. The student can correct and resubmit it.");
@@ -90,6 +106,21 @@ export function WeeklyProgress({ scope, internshipId, sessionId }: { scope: Scop
       await openPrivateFile(`/${scope}/weekly-progress/${week.id}/attachment${download ? "?download=true" : ""}`, download ? week.reportPdfOriginalName ?? "weekly-report.pdf" : undefined);
     } catch (cause) {
       setError(privateFileErrorMessage(cause, "pdf"));
+    } finally {
+      setDownloadingReport(null);
+    }
+  }
+  async function viewPhoto(week: InternshipWeek, slot: 1 | 2, download = false) {
+    setDownloadingReport(week.id);
+    setError("");
+    try {
+      const name = slot === 1 ? week.photo1OriginalName : week.photo2OriginalName;
+      await openPrivateFile(
+        `/${scope}/weekly-progress/${week.id}/photo/${slot}${download ? "?download=true" : ""}`,
+        download ? name ?? `week-${week.weekNumber}-photo-${slot}.jpg` : undefined
+      );
+    } catch (cause) {
+      setError(privateFileErrorMessage(cause, "photo"));
     } finally {
       setDownloadingReport(null);
     }
@@ -144,8 +175,9 @@ export function WeeklyProgress({ scope, internshipId, sessionId }: { scope: Scop
         {scope === "mentor" && week.status === "PENDING_MENTOR_REVIEW" && <><button disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => void save(undefined, week)}>Approve</button><button data-button-variant="outline" disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => open(week, "reject")}>Reject</button></>}
         {week.submittedAt && <button type="button" disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => void downloadReport(week)}>{downloadingReport === week.id ? <LoadingSpinner label="Preparing PDF…" /> : "Download Report"}</button>}
         {week.reportPdfOriginalName && <><button type="button" data-button-variant="outline" disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => void attachment(week, false)}>View Uploaded PDF</button><button type="button" data-button-variant="outline" disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => void attachment(week, true)}>Download Uploaded PDF</button></>}
+        {week.photo1OriginalName && <button type="button" data-button-variant="outline" disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => void viewPhoto(week, 1, false)}>View Photo 1</button>}
+        {week.photo2OriginalName && <button type="button" data-button-variant="outline" disabled={busy || downloadingReport === week.id} className="text-sm" onClick={() => void viewPhoto(week, 2, false)}>View Photo 2</button>}
       </div>
-      {!!week.history.length && <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-blue-700">Revision history ({week.history.length})</summary><ol className="mt-3 space-y-3">{week.history.map((item, index) => <li key={index} className="rounded-lg bg-slate-50 p-3"><p className="font-semibold">Revision {item.revision} · {item.eventType.toLowerCase()} · {formatDateTime(item.performedAt)}</p><p className="mt-1 text-xs text-slate-500">{item.actorEmail}</p><p className="mt-2 whitespace-pre-wrap">{item.workDescription}</p>{item.reason && <p className="mt-2 text-red-700">{item.reason}</p>}</li>)}</ol></details>}
     </article>;
   }
   const visible = weeks.filter(week => (!internshipId || week.internshipId === internshipId) && `${week.studentName} ${week.uid ?? ""} ${week.companyName}`.toLowerCase().includes(search.toLowerCase()));
@@ -316,6 +348,6 @@ export function WeeklyProgress({ scope, internshipId, sessionId }: { scope: Scop
         </div>
       )}
     </>}
-    {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4"><form onSubmit={event => void save(event)} className="mx-auto my-8 max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-xl font-bold">{selected.action === "submit" ? "Weekly progress report" : "Reject weekly report"} · Week {selected.week.weekNumber}</h2><p className="mt-2 text-sm text-slate-500">{formatDate(selected.week.periodStart)} – {formatDate(selected.week.periodEnd)}</p>{selected.action === "submit" ? <><label className="mt-5 block text-sm font-semibold">Work performed during this week<textarea required maxLength={3000} rows={6} value={description} onChange={event => setDescription(event.target.value)} className="input mt-2"/></label><label className="mt-5 block text-sm font-semibold">Upload Report PDF <span className="font-normal text-slate-500">(optional)</span><input type="file" accept=".pdf,application/pdf" onChange={event => { const file=event.target.files?.[0]??null; if(file&&file.size>10*1024*1024){event.target.value="";setReportPdf(null);setError("Report PDFs must be 10 MiB or smaller.");}else{setReportPdf(file);setError("");} }} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>{selected.week.reportPdfOriginalName && !reportPdf && <p className="mt-2 text-xs text-slate-500">Existing PDF “{selected.week.reportPdfOriginalName}” will be kept unless you choose a replacement.</p>}</> : <label className="mt-5 block text-sm font-semibold">Rejection reason<textarea required maxLength={1000} rows={4} value={reason} onChange={event => setReason(event.target.value)} className="input mt-2"/></label>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-5 flex gap-3"><button disabled={busy || !(selected.action === "submit" ? description.trim() : reason.trim())} className="text-sm">{busy ? <LoadingSpinner label="Saving…"/> : selected.action === "submit" ? "Send for Review" : "Confirm Rejection"}</button><button type="button" data-button-variant="outline" disabled={busy} className="text-sm" onClick={() => setSelected(null)}>Cancel</button></div></form></div>}
+    {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 p-4"><form onSubmit={event => void save(event)} className="mx-auto my-8 max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-xl font-bold">{selected.action === "submit" ? "Weekly progress report" : "Reject weekly report"} · Week {selected.week.weekNumber}</h2><p className="mt-2 text-sm text-slate-500">{formatDate(selected.week.periodStart)} – {formatDate(selected.week.periodEnd)}</p>{selected.action === "submit" ? <><label className="mt-5 block text-sm font-semibold">Work performed during this week<textarea required maxLength={3000} rows={6} value={description} onChange={event => setDescription(event.target.value)} className="input mt-2"/></label><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="block text-sm font-semibold">Photo 1 <span className="text-rose-600">*</span><input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required={!(selected.week.revision > 0 && selected.week.photo1OriginalName)} onChange={event => { const file=event.target.files?.[0]??null; if(file&&file.size>10*1024*1024){event.target.value="";setPhoto1(null);setError("Photos must be 10 MiB or smaller.");}else{setPhoto1(file);setError("");} }} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-xs"/></label><label className="block text-sm font-semibold">Photo 2 <span className="text-rose-600">*</span><input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required={!(selected.week.revision > 0 && selected.week.photo2OriginalName)} onChange={event => { const file=event.target.files?.[0]??null; if(file&&file.size>10*1024*1024){event.target.value="";setPhoto2(null);setError("Photos must be 10 MiB or smaller.");}else{setPhoto2(file);setError("");} }} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-xs"/></label></div>{selected.week.photo1OriginalName && selected.week.photo2OriginalName && !photo1 && !photo2 && <p className="mt-2 text-xs text-slate-500">Existing photos (“{selected.week.photo1OriginalName}”, “{selected.week.photo2OriginalName}”) will be kept unless you choose replacements.</p>}<label className="mt-5 block text-sm font-semibold">Upload Report PDF <span className="font-normal text-slate-500">(optional)</span><input type="file" accept=".pdf,application/pdf" onChange={event => { const file=event.target.files?.[0]??null; if(file&&file.size>10*1024*1024){event.target.value="";setReportPdf(null);setError("Report PDFs must be 10 MiB or smaller.");}else{setReportPdf(file);setError("");} }} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-sm"/></label>{selected.week.reportPdfOriginalName && !reportPdf && <p className="mt-2 text-xs text-slate-500">Existing PDF “{selected.week.reportPdfOriginalName}” will be kept unless you choose a replacement.</p>}</> : <label className="mt-5 block text-sm font-semibold">Rejection reason<textarea required maxLength={1000} rows={4} value={reason} onChange={event => setReason(event.target.value)} className="input mt-2"/></label>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}<div className="mt-5 flex gap-3"><button disabled={busy || !(selected.action === "submit" ? (description.trim() && hasRequiredPhotos(selected.week)) : reason.trim())} className="text-sm">{busy ? <LoadingSpinner label="Saving…"/> : selected.action === "submit" ? "Send for Review" : "Confirm Rejection"}</button><button type="button" data-button-variant="outline" disabled={busy} className="text-sm" onClick={() => setSelected(null)}>Cancel</button></div></form></div>}
   </section>;
 }

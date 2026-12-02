@@ -163,7 +163,8 @@ public class AttendancePhotoUploadService {
         AttendanceEvidence capturedEvidence = new AttendanceEvidence(record, evidenceInput, workplace, decision, aiDecision, serverTime);
         capturedEvidence.recordPhotoMetadata(metadata);
 
-        locationVerification.saveUploadedPhoto(capturedEvidence, internship, submissionLocation, captureInstant,
+        AttendanceEvidence savedEvidence = capturedEvidence;
+        locationVerification.saveUploadedPhoto(savedEvidence, internship, submissionLocation, captureInstant,
                 insideRadius ? LocationVerificationStatus.VERIFIED : LocationVerificationStatus.OUTSIDE_RADIUS,
                 distance, insideRadius);
 
