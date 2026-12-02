@@ -34,6 +34,9 @@ public class AttendanceExceptionService {
     private edu.institution.ims.notification.MentorNotificationService mentorNotifications;
 
     @Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
+
+    @Autowired(required = false)
     private edu.institution.ims.notification.NotificationService studentNotifications;
 
     public AttendanceExceptionService(AttendanceDailyExceptionRepository exceptions,
@@ -219,7 +222,14 @@ public class AttendanceExceptionService {
 
     @Transactional(readOnly = true)
     public List<AttendanceExceptionResponse> getAllExceptionsForAdmin() {
+        return getAllExceptionsForAdmin(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AttendanceExceptionResponse> getAllExceptionsForAdmin(Long sessionId) {
+        Long targetSession = sessionId != null ? sessionId : (sessions != null ? sessions.activeId() : null);
         return exceptions.findAll().stream()
+                .filter(e -> targetSession == null || (e.getStudent() != null && java.util.Objects.equals(e.getStudent().getAcademicSessionId(), targetSession)))
                 .map(AttendanceExceptionResponse::from).toList();
     }
 

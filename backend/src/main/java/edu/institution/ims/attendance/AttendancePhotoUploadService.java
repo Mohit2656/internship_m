@@ -22,6 +22,8 @@ public class AttendancePhotoUploadService {
     private final AttendancePolicyService policies;
     private final Clock clock;
     private final AttendanceSubmissionService submissions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.googledrive.AttendanceDriveArchiveService driveArchive;
     private final AttendanceLocationVerificationService locationVerification;
 
     public AttendancePhotoUploadService(AttendanceRepository attendance,
@@ -163,12 +165,19 @@ public class AttendancePhotoUploadService {
         AttendanceEvidence capturedEvidence = new AttendanceEvidence(record, evidenceInput, workplace, decision, aiDecision, serverTime);
         capturedEvidence.recordPhotoMetadata(metadata);
 
-        locationVerification.saveUploadedPhoto(capturedEvidence, internship, submissionLocation, captureInstant,
+        AttendanceEvidence savedEvidence = capturedEvidence;
+        locationVerification.saveUploadedPhoto(savedEvidence, internship, submissionLocation, captureInstant,
                 insideRadius ? LocationVerificationStatus.VERIFIED : LocationVerificationStatus.OUTSIDE_RADIUS,
                 distance, insideRadius);
 
         record.finalizeSubmission(insideRadius);
         attendance.saveAndFlush(record);
+        if (driveArchive != null) {
+            try {
+                driveArchive.enqueueGeotaggedSubmission(record, savedEvidence, photo.getBytes(),
+                        photo.getOriginalFilename(), photo.getContentType());
+            } catch (java.io.IOException ignored) {}
+        }
 
         submissions.notifyMentor(record);
 

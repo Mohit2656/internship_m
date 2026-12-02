@@ -1,6 +1,10 @@
 package edu.institution.ims.opportunity;
 
 import edu.institution.ims.common.PagedResponse;
+import edu.institution.ims.security.UserPrincipal;
+import edu.institution.ims.user.User;
+import edu.institution.ims.user.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,20 +17,23 @@ import java.util.stream.Collectors;
 public class StudentOpportunityService {
     private final OpportunityRepository opportunities;
     private final OpportunitySkillRepository skills;
+    @Autowired(required = false) private UserRepository users;
 
     public StudentOpportunityService(OpportunityRepository opportunities, OpportunitySkillRepository skills) {
         this.opportunities = opportunities; this.skills = skills;
     }
 
     @Transactional(readOnly = true)
-    public PagedResponse<StudentOpportunitySummary> list(String search, OpportunityMode mode, StudentOpportunitySort sort, int page, int size) {
+    public PagedResponse<StudentOpportunitySummary> list(UserPrincipal principal, String search, OpportunityMode mode,
+            StudentOpportunitySort sort, int page, int size) {
+        Long sessionId = resolveStudentSessionId(principal);
         int safePage = Math.max(0, page); int safeSize = Math.min(50, Math.max(1, size));
         Sort ordering = sort == StudentOpportunitySort.DEADLINE_SOON
                 ? Sort.by(Sort.Order.asc("applicationDeadline").nullsLast(), Sort.Order.desc("publishedAt"), Sort.Order.desc("id"))
                 : Sort.by(Sort.Order.desc("publishedAt"), Sort.Order.desc("id"));
-        String query = search == null || search.isBlank() ? null : "%" + search.trim().toLowerCase() + "%";
-        Page<Opportunity> result = opportunities.findActiveForStudents(OpportunityStatus.PUBLISHED, LocalDate.now(), query, mode,
-                PageRequest.of(safePage, safeSize, ordering));
+        String query = search == null || search.trim().isEmpty() ? null : "%" + search.trim().toLowerCase() + "%";
+        Page<Opportunity> result = opportunities.findActiveForStudentsInSession(
+                OpportunityStatus.PUBLISHED, sessionId, LocalDate.now(), query, mode, PageRequest.of(safePage, safeSize, ordering));
         List<Long> ids = result.getContent().stream().map(Opportunity::getId).toList();
         Map<Long, List<String>> requiredSkills = ids.isEmpty() ? Map.of() : skills
                 .findAllByOpportunityIdInAndRequirementTypeOrderByDisplayNameAsc(ids, OpportunitySkillType.REQUIRED).stream()
@@ -36,8 +43,9 @@ public class StudentOpportunityService {
     }
 
     @Transactional(readOnly = true)
-    public StudentOpportunityDetail detail(Long id) {
-        Opportunity opportunity = opportunities.findActiveForStudentById(id, OpportunityStatus.PUBLISHED, LocalDate.now())
+    public StudentOpportunityDetail detail(UserPrincipal principal, Long id) {
+        Long sessionId = resolveStudentSessionId(principal);
+        Opportunity opportunity = opportunities.findActiveForStudentByIdInSession(id, OpportunityStatus.PUBLISHED, sessionId, LocalDate.now())
                 .orElseThrow(() -> new OpportunityException(HttpStatus.NOT_FOUND, "OPPORTUNITY_NOT_FOUND", "Active opportunity was not found"));
         List<OpportunitySkill> allSkills = skills.findAllByOpportunityIdOrderByRequirementTypeAscDisplayNameAsc(id);
         List<String> required = allSkills.stream().filter(skill -> skill.getRequirementType() == OpportunitySkillType.REQUIRED).map(OpportunitySkill::getDisplayName).toList();
@@ -47,6 +55,11 @@ public class StudentOpportunityService {
                 opportunity.getDurationMonths(), opportunity.getStipendAmount(), opportunity.getCurrency(), opportunity.getApplicationDeadline(),
                 opportunity.getMinimumCgpa(), opportunity.getEligibleBranches().stream().sorted().toList(),
                 opportunity.getEligibleSemesters().stream().sorted().toList(), required, preferred);
+    }
+
+    private Long resolveStudentSessionId(UserPrincipal principal) {
+        if (principal == null || principal.id() == null || users == null) return null;
+        return users.findById(principal.id()).map(User::getAcademicSessionId).orElse(null);
     }
 
     private static StudentOpportunitySummary summary(Opportunity opportunity, List<String> requiredSkills) {

@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { SessionDeletionDialog } from "@/components/AcademicSessionDeletionDialog";
+import { AcademicSessionDriveConfig } from "@/components/AcademicSessionDriveConfig";
 import { api } from "@/lib/api";
 import type { AcademicSession, SessionDeletionPreview } from "@/lib/academic-sessions";
 
@@ -77,5 +78,6 @@ export default function AcademicSessionsPage() {
       <a href={`/admin/students?academicSessionId=${s.id}`} className="text-xs font-semibold text-blue-700">View</a>
     </div>{s.active && <p className="mt-2 text-xs text-slate-500">Close this session before deletion.</p>}</td></tr>)}{!loading && !sessions.length && <tr><td colSpan={6} className="p-6 text-slate-500">No academic sessions yet. Create and activate the first session before importing students.</td></tr>}</tbody></table></section>
     {deleting && <SessionDeletionDialog key={deleting.id} session={deleting} preview={preview} busy={saving} error={deletionError} onClose={() => { if (!saving) { deletionRequest.current?.abort(); setDeleting(null); } }} onConfirm={() => void deleteSession()} />}
+    <AcademicSessionDriveConfig sessions={sessions} />
   </main></AppFrame></ProtectedRoute>;
 }

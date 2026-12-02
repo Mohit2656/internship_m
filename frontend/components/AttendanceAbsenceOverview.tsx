@@ -16,6 +16,7 @@ import { MentorRecordDelete } from "@/components/MentorRecordDelete";
 import { AttendanceLocations } from "@/components/AttendanceLocations";
 import { LocationVerificationResult } from "@/components/LocationVerificationResult";
 import { AttendanceReviewPanel } from "@/components/AttendanceReviewPanel";
+import { AttendanceEvidenceViewer } from "@/components/AttendanceEvidenceViewer";
 import { internshipDisplayLabel } from "@/lib/internship-label";
 import { formatNumericUid } from "@/lib/uid-formatter";
 import { useAcademicSessions } from "@/lib/academic-sessions";
@@ -403,6 +404,9 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
                               <p className="mt-2 max-w-sm whitespace-pre-wrap text-xs italic text-slate-600">
                                 &ldquo;{record.evidence.dailyWorkSummary}&rdquo;
                               </p>
+                            )}
+                            {!isAutomaticAbsence(record) && (
+                              <AttendanceEvidenceViewer role={role} attendanceId={record.id} />
                             )}
                           </td>
                           <td className="p-3 text-xs text-slate-600 whitespace-nowrap">

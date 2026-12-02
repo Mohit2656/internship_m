@@ -24,6 +24,29 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, Long> 
     @Query("""
             select o from Opportunity o
             where o.status = :status
+              and ((:sessionId is null and o.academicSessionId is null) or (:sessionId is not null and o.academicSessionId = :sessionId))
+              and (o.applicationDeadline is null or o.applicationDeadline >= :today)
+              and (cast(:search as string) is null
+                   or lower(o.companyName) like cast(:search as string)
+                   or lower(o.title) like cast(:search as string))
+              and (:mode is null or o.internshipMode = :mode)
+            """)
+    Page<Opportunity> findActiveForStudentsInSession(@Param("status") OpportunityStatus status,
+            @Param("sessionId") Long sessionId, @Param("today") LocalDate today,
+            @Param("search") String search, @Param("mode") OpportunityMode mode, Pageable pageable);
+
+    @Query("""
+            select o from Opportunity o
+            where o.id = :id and o.status = :status
+              and ((:sessionId is null and o.academicSessionId is null) or (:sessionId is not null and o.academicSessionId = :sessionId))
+              and (o.applicationDeadline is null or o.applicationDeadline >= :today)
+            """)
+    Optional<Opportunity> findActiveForStudentByIdInSession(@Param("id") Long id, @Param("status") OpportunityStatus status,
+            @Param("sessionId") Long sessionId, @Param("today") LocalDate today);
+
+    @Query("""
+            select o from Opportunity o
+            where o.status = :status
               and (o.applicationDeadline is null or o.applicationDeadline >= :today)
               and (cast(:search as string) is null
                    or lower(o.companyName) like cast(:search as string)

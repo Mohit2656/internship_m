@@ -33,6 +33,8 @@ public class WeeklyProgressService {
     private final Clock clock;
     private final UserRepository users;
     private final FileStorageService storage;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.institution.ims.academicsession.AcademicSessionService sessions;
     private final ProgressReportPdfValidator reportPdfs;
     private final WeeklyProgressPdfService generatedPdfs;
 
@@ -166,7 +168,8 @@ public class WeeklyProgressService {
     public Monitoring monitoring(UserPrincipal principal, boolean admin, Long sessionId) {
         role(principal, admin ? "ADMIN" : "MENTOR");
         List<Warning> warnings = new ArrayList<>();
-        String sessionFilter = sessionId != null ? " and su.academic_session_id=" + sessionId : "";
+        Long targetSession = admin ? (sessionId != null ? sessionId : (sessions != null ? sessions.activeId() : null)) : sessionId;
+        String sessionFilter = targetSession != null ? " and su.academic_session_id=" + targetSession : "";
         List<Long> ids = admin ? jdbc.queryForList(
                 "select i.id from internship_details i join internship_onboarding o on o.id=i.onboarding_id "
                         + "where i.deleted_at is null and o.workflow_status='INTERNSHIP_DETAILS_COMPLETE' and exists(select 1 from users su where su.id=o.student_user_id and su.active=true"
