@@ -19,8 +19,8 @@ public class AdminPasswordResetService {
     @PreAuthorize("hasRole('ADMIN')")
     public PasswordResetResponse reset(Long userId) {
         var user = users.findByIdForPasswordUpdate(userId).orElseThrow(() -> new PasswordResetException(HttpStatus.NOT_FOUND, "Account was not found"));
-        if (!user.isActive() || (user.getRole() != Role.STUDENT && user.getRole() != Role.MENTOR))
-            throw new PasswordResetException(HttpStatus.CONFLICT, "Only active student and mentor accounts are eligible for password reset");
+        if (!user.isActive() || (user.getRole() != Role.STUDENT && user.getRole() != Role.MENTOR && user.getRole() != Role.INDUSTRY_MENTOR))
+            throw new PasswordResetException(HttpStatus.CONFLICT, "Only active student, faculty mentor, and industry mentor accounts are eligible for password reset");
         byte[] bytes = new byte[18];
         random.nextBytes(bytes);
         String temporaryPassword = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

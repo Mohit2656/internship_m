@@ -62,7 +62,11 @@ public class WeeklyProgressService {
             String submissionStatus, String status, String workDescription, int revision, Instant submittedAt,
             Long reviewerId, String reviewerEmail, Instant reviewedAt, String rejectionReason,
             String reportPdfOriginalName, Long reportPdfSize,
+            String photo1OriginalName, Long photo1Size, String photo2OriginalName, Long photo2Size,
             long attendanceSubmitted, long attendancePresent, long attendanceGpsVerified, List<Event> history) {
+    }
+
+    private record ValidatedPhoto(byte[] bytes, String originalName, String contentType, String extension, long size) {
     }
 
     public record Overview(Long internshipId, String companyName, LocalDate internshipStart,
@@ -227,7 +231,8 @@ public class WeeklyProgressService {
                     weekList.add(new Week(0L, internship.getId(), (int) internship.getOnboarding().getInternshipNumber(),
                             student.getId(), studentName, uid, internship.getCompanyName(), 0,
                             internship.getStartDate(), effectiveEnd, true, "UNSUBMITTED",
-                            null, null, 0, null, null, null, null, null, null, null, 0, 0, 0, List.of()));
+                            null, null, 0, null, null, null, null, null, null, null,
+                            null, null, null, null, 0, 0, 0, List.of()));
                 });
             }
         }
@@ -236,12 +241,23 @@ public class WeeklyProgressService {
 
     @Transactional
     public Week submit(UserPrincipal principal, Long id, Integer revision, String description) {
-        return submit(principal, id, revision, description, null);
+        return submitInternal(principal, id, revision, description, null, null, null, false);
     }
 
     @Transactional
     public Week submit(UserPrincipal principal, Long id, Integer revision, String description,
             MultipartFile reportPdf) {
+        return submitInternal(principal, id, revision, description, reportPdf, null, null, false);
+    }
+
+    @Transactional
+    public Week submit(UserPrincipal principal, Long id, Integer revision, String description,
+            MultipartFile reportPdf, MultipartFile photo1, MultipartFile photo2) {
+        return submitInternal(principal, id, revision, description, reportPdf, photo1, photo2, true);
+    }
+
+    private Week submitInternal(UserPrincipal principal, Long id, Integer revision, String description,
+            MultipartFile reportPdf, MultipartFile photo1, MultipartFile photo2, boolean requirePhotos) {
         role(principal, "STUDENT");
         // Assignment changes lock mentor -> student. Attendance locks student before
         // inserting its internship FK. Follow both orders before taking the parent.
@@ -275,11 +291,29 @@ public class WeeklyProgressService {
         Instant at = clock.instant();
         ProgressReportPdfValidator.ValidatedPdf pdf = reportPdf == null || reportPdf.isEmpty() ? null
                 : reportPdfs.validate(reportPdf);
-        String previousPdfKey = pdf == null ? null
-                : jdbc.queryForList(
-                        "select report_pdf_storage_key from weekly_progress_reports where period_id=? and report_pdf_storage_key is not null",
-                        String.class, id).stream().findFirst().orElse(null);
-        String newPdfKey = pdf == null ? null : storePdf(pdf, previousPdfKey);
+        ValidatedPhoto vPhoto1 = photo1 == null || photo1.isEmpty() ? null : validatePhoto(photo1, "Photo 1");
+        ValidatedPhoto vPhoto2 = photo2 == null || photo2.isEmpty() ? null : validatePhoto(photo2, "Photo 2");
+
+        Map<String, Object> existingFiles = jdbc.queryForList(
+                "select report_pdf_storage_key, photo1_storage_key, photo2_storage_key from weekly_progress_reports where period_id=?",
+                id).stream().findFirst().orElse(Map.of());
+        String previousPdfKey = (String) existingFiles.get("report_pdf_storage_key");
+        String previousPhoto1Key = (String) existingFiles.get("photo1_storage_key");
+        String previousPhoto2Key = (String) existingFiles.get("photo2_storage_key");
+
+        if (requirePhotos) {
+            boolean hasPhoto1 = vPhoto1 != null || (week.revision() > 0 && previousPhoto1Key != null);
+            boolean hasPhoto2 = vPhoto2 != null || (week.revision() > 0 && previousPhoto2Key != null);
+            if (!hasPhoto1 || !hasPhoto2) {
+                throw error(HttpStatus.BAD_REQUEST, "WEEKLY_PHOTOS_REQUIRED",
+                        "Two photos are required with each weekly progress report");
+            }
+        }
+
+        String newPdfKey = pdf == null ? null : storeFile(pdf.bytes(), "pdf", "REPORT_PDF_READ_FAILED", "The uploaded PDF could not be read", previousPdfKey);
+        String newPhoto1Key = vPhoto1 == null ? null : storeFile(vPhoto1.bytes(), vPhoto1.extension(), "WEEKLY_PHOTO_READ_FAILED", "Photo 1 could not be saved", previousPhoto1Key);
+        String newPhoto2Key = vPhoto2 == null ? null : storeFile(vPhoto2.bytes(), vPhoto2.extension(), "WEEKLY_PHOTO_READ_FAILED", "Photo 2 could not be saved", previousPhoto2Key);
+
         if (week.revision() > 0) {
             if (!"REJECTED".equals(week.status()))
                 throw error(HttpStatus.CONFLICT, "WEEK_ALREADY_SUBMITTED",
@@ -288,14 +322,25 @@ public class WeeklyProgressService {
             next = week.revision() + 1;
             jdbc.update(
                     "update weekly_progress_reports set work_description=?,revision=?,review_status='PENDING_MENTOR_REVIEW',submitted_at=?,reviewer_id=null,reviewed_at=null,rejection_reason=null,"
-                            + "report_pdf_storage_key=coalesce(?,report_pdf_storage_key),report_pdf_original_name=coalesce(?,report_pdf_original_name),report_pdf_size=coalesce(?,report_pdf_size) where period_id=?",
-                    work, next, Timestamp.from(at), newPdfKey, pdf == null ? null : pdf.originalName(),
-                    pdf == null ? null : pdf.size(), id);
+                            + "report_pdf_storage_key=coalesce(?,report_pdf_storage_key),report_pdf_original_name=coalesce(?,report_pdf_original_name),report_pdf_size=coalesce(?,report_pdf_size),"
+                            + "photo1_storage_key=coalesce(?,photo1_storage_key),photo1_original_name=coalesce(?,photo1_original_name),photo1_content_type=coalesce(?,photo1_content_type),photo1_size=coalesce(?,photo1_size),"
+                            + "photo2_storage_key=coalesce(?,photo2_storage_key),photo2_original_name=coalesce(?,photo2_original_name),photo2_content_type=coalesce(?,photo2_content_type),photo2_size=coalesce(?,photo2_size) where period_id=?",
+                    work, next, Timestamp.from(at),
+                    newPdfKey, pdf == null ? null : pdf.originalName(), pdf == null ? null : pdf.size(),
+                    newPhoto1Key, vPhoto1 == null ? null : vPhoto1.originalName(), vPhoto1 == null ? null : vPhoto1.contentType(), vPhoto1 == null ? null : vPhoto1.size(),
+                    newPhoto2Key, vPhoto2 == null ? null : vPhoto2.originalName(), vPhoto2 == null ? null : vPhoto2.contentType(), vPhoto2 == null ? null : vPhoto2.size(),
+                    id);
         } else {
             jdbc.update(
-                    "insert into weekly_progress_reports(period_id,work_description,revision,review_status,submitted_at,report_pdf_storage_key,report_pdf_original_name,report_pdf_size) values (?,?,1,'PENDING_MENTOR_REVIEW',?,?,?,?)",
-                    id, work, Timestamp.from(at), newPdfKey, pdf == null ? null : pdf.originalName(),
-                    pdf == null ? null : pdf.size());
+                    "insert into weekly_progress_reports(period_id,work_description,revision,review_status,submitted_at,"
+                            + "report_pdf_storage_key,report_pdf_original_name,report_pdf_size,"
+                            + "photo1_storage_key,photo1_original_name,photo1_content_type,photo1_size,"
+                            + "photo2_storage_key,photo2_original_name,photo2_content_type,photo2_size) "
+                            + "values (?,?,1,'PENDING_MENTOR_REVIEW',?,?,?,?,?,?,?,?,?,?,?,?)",
+                    id, work, Timestamp.from(at),
+                    newPdfKey, pdf == null ? null : pdf.originalName(), pdf == null ? null : pdf.size(),
+                    newPhoto1Key, vPhoto1 == null ? null : vPhoto1.originalName(), vPhoto1 == null ? null : vPhoto1.contentType(), vPhoto1 == null ? null : vPhoto1.size(),
+                    newPhoto2Key, vPhoto2 == null ? null : vPhoto2.originalName(), vPhoto2 == null ? null : vPhoto2.contentType(), vPhoto2 == null ? null : vPhoto2.size());
         }
         event(id, next, "SUBMITTED", principal.id(), at, work, null);
         mentors.workflowSubmitted(principal.id(), "weekly-submitted:" + id + ":" + next, "WEEKLY_REPORT_SUBMITTED",
@@ -308,15 +353,42 @@ public class WeeklyProgressService {
 
     @Transactional(readOnly = true)
     public ProgressFileDownload ownAttachment(UserPrincipal principal, Long id) {
-        role(principal, "STUDENT");
-        Week week = week(id);
-        if (!Objects.equals(week.studentUserId(), principal.id()))
-            throw notFound();
+        requireStudentAccess(principal, id);
         return attachment(id);
     }
 
     @Transactional(readOnly = true)
     public ProgressFileDownload mentorAttachment(UserPrincipal principal, Long id) {
+        requireMentorAccess(principal, id);
+        return attachment(id);
+    }
+
+    @Transactional(readOnly = true)
+    public ProgressFileDownload ownPhoto(UserPrincipal principal, Long id, int slot) {
+        requireStudentAccess(principal, id);
+        return photo(id, slot);
+    }
+
+    @Transactional(readOnly = true)
+    public ProgressFileDownload mentorPhoto(UserPrincipal principal, Long id, int slot) {
+        requireMentorAccess(principal, id);
+        return photo(id, slot);
+    }
+
+    @Transactional(readOnly = true)
+    public ProgressFileDownload adminPhoto(Long id, int slot) {
+        return photo(id, slot);
+    }
+
+    private Week requireStudentAccess(UserPrincipal principal, Long id) {
+        role(principal, "STUDENT");
+        Week week = week(id);
+        if (!Objects.equals(week.studentUserId(), principal.id()))
+            throw notFound();
+        return week;
+    }
+
+    private Week requireMentorAccess(UserPrincipal principal, Long id) {
         role(principal, "MENTOR");
         Week week = week(id);
         boolean isAssigned = jdbc.queryForObject(
@@ -325,7 +397,7 @@ public class WeeklyProgressService {
         boolean isReviewer = Objects.equals(week.reviewerId(), principal.id());
         if (!isAssigned && !isReviewer)
             throw notFound();
-        return attachment(id);
+        return week;
     }
 
     @Transactional(readOnly = true)
@@ -373,11 +445,31 @@ public class WeeklyProgressService {
                 .orElse(week.reviewerEmail());
         if (facultyMentor == null || facultyMentor.isBlank())
             facultyMentor = "Not assigned";
+        Map<String, Object> photoKeys = jdbc.queryForList(
+                "select photo1_storage_key, photo2_storage_key from weekly_progress_reports where period_id=?",
+                week.id()).stream().findFirst().orElse(Map.of());
+        byte[] photo1Bytes = loadStoredBytes((String) photoKeys.get("photo1_storage_key"));
+        byte[] photo2Bytes = loadStoredBytes((String) photoKeys.get("photo2_storage_key"));
         String safeUid = Objects.toString(week.uid(), "Student").replaceAll("[^A-Za-z0-9_-]", "_");
-        return ProgressFileDownload.bytes(generatedPdfs.generate(week, hasTwoInternships, facultyMentor),
+        return ProgressFileDownload.bytes(
+                generatedPdfs.generate(week, hasTwoInternships, facultyMentor, photo1Bytes, photo2Bytes),
                 "Weekly_Progress_" + safeUid + "_Internship_" + week.internshipNumber() + "_Week_" + week.weekNumber()
                         + ".pdf",
                 "application/pdf");
+    }
+
+    private byte[] loadStoredBytes(String storageKey) {
+        if (storageKey == null || storageKey.isBlank()) {
+            return null;
+        }
+        try {
+            StoredFile stored = storage.load(storageKey);
+            try (InputStream in = stored.resource().getInputStream()) {
+                return in.readAllBytes();
+            }
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private ProgressFileDownload attachment(Long id) {
@@ -390,12 +482,66 @@ public class WeeklyProgressService {
                 "application/pdf", stored.size());
     }
 
-    private String storePdf(ProgressReportPdfValidator.ValidatedPdf pdf, String previous) {
+    private ProgressFileDownload photo(Long id, int slot) {
+        if (slot != 1 && slot != 2) {
+            throw error(HttpStatus.BAD_REQUEST, "INVALID_PHOTO_SLOT", "Photo slot must be 1 or 2");
+        }
+        String prefix = slot == 1 ? "photo1" : "photo2";
+        Map<String, Object> row = jdbc.queryForList(
+                "select " + prefix + "_storage_key as storage_key, "
+                        + prefix + "_original_name as original_name, "
+                        + prefix + "_content_type as content_type "
+                        + "from weekly_progress_reports where period_id=? and " + prefix + "_storage_key is not null",
+                id).stream().findFirst().orElseThrow(WeeklyProgressService::notFound);
+        StoredFile stored = storage.load((String) row.get("storage_key"));
+        String contentType = Objects.toString(row.get("content_type"), "image/jpeg");
+        String originalName = Objects.toString(row.get("original_name"), prefix + ".jpg");
+        return ProgressFileDownload.resource(stored.resource(), originalName, contentType, stored.size());
+    }
+
+    private ValidatedPhoto validatePhoto(MultipartFile file, String label) {
+        if (file.getSize() > 10 * 1024 * 1024L) {
+            throw error(HttpStatus.BAD_REQUEST, "WEEKLY_PHOTO_TOO_LARGE",
+                    label + " must be 10 MiB or smaller");
+        }
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw error(HttpStatus.BAD_REQUEST, "WEEKLY_PHOTO_READ_FAILED", label + " could not be read");
+        }
+        if (bytes.length == 0) {
+            throw error(HttpStatus.BAD_REQUEST, "WEEKLY_PHOTO_EMPTY", label + " is empty");
+        }
+        String contentType;
+        String ext;
+        if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8
+                && (bytes[2] & 0xFF) == 0xFF) {
+            contentType = "image/jpeg";
+            ext = "jpg";
+        } else if (bytes.length >= 8 && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N'
+                && bytes[3] == 'G') {
+            contentType = "image/png";
+            ext = "png";
+        } else if (bytes.length >= 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F'
+                && bytes[3] == 'F' && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B'
+                && bytes[11] == 'P') {
+            contentType = "image/webp";
+            ext = "webp";
+        } else {
+            throw error(HttpStatus.BAD_REQUEST, "INVALID_WEEKLY_PHOTO",
+                    label + " must be a valid JPEG, PNG, or WebP image");
+        }
+        String original = Objects.requireNonNullElse(file.getOriginalFilename(), label.toLowerCase().replace(" ", "") + "." + ext);
+        return new ValidatedPhoto(bytes, original, contentType, ext, bytes.length);
+    }
+
+    private String storeFile(byte[] bytes, String extension, String errorCode, String errorMsg, String previous) {
         String key;
-        try (InputStream input = new ByteArrayInputStream(pdf.bytes())) {
-            key = storage.store(input, "pdf");
+        try (InputStream input = new ByteArrayInputStream(bytes)) {
+            key = storage.store(input, extension);
         } catch (IOException exception) {
-            throw error(HttpStatus.BAD_REQUEST, "REPORT_PDF_READ_FAILED", "The uploaded PDF could not be read");
+            throw error(HttpStatus.BAD_REQUEST, errorCode, errorMsg);
         }
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive())
             org.springframework.transaction.support.TransactionSynchronizationManager
@@ -485,7 +631,8 @@ public class WeeklyProgressService {
                 args);
         return jdbc.query(
                 "select p.*,o.student_user_id,o.internship_number,coalesce(sp.student_name,sa.student_name,u.email) as student_name,coalesce(sp.uid,sa.uid) as uid,i.company_name,"
-                        + "r.review_status,r.work_description,r.revision,r.submitted_at,r.reviewer_id,r.reviewed_at,r.rejection_reason,r.report_pdf_original_name,r.report_pdf_size,reviewer.email as reviewer_email,"
+                        + "r.review_status,r.work_description,r.revision,r.submitted_at,r.reviewer_id,r.reviewed_at,r.rejection_reason,r.report_pdf_original_name,r.report_pdf_size,"
+                        + "r.photo1_original_name,r.photo1_size,r.photo2_original_name,r.photo2_size,reviewer.email as reviewer_email,"
                         + "(select count(*) from attendance_records a where a.internship_id=i.id and a.attendance_date between p.period_start and p.period_end and a.deleted_at is null and a.submission_type<>'AUTO_ABSENT') as attendance_submitted,"
                         + "(select count(*) from attendance_records a where a.internship_id=i.id and a.attendance_date between p.period_start and p.period_end and a.deleted_at is null and a.attendance_result='PRESENT') as attendance_present,"
                         + "(select count(*) from attendance_records a join attendance_evidence e on e.attendance_id=a.id where a.internship_id=i.id and a.attendance_date between p.period_start and p.period_end and a.deleted_at is null and e.location_verification_status='VERIFIED') as attendance_verified "
@@ -515,6 +662,10 @@ public class WeeklyProgressService {
                 rs.getString("reviewer_email"), instant(rs, "reviewed_at"), rs.getString("rejection_reason"),
                 rs.getString("report_pdf_original_name"),
                 rs.getObject("report_pdf_size") == null ? null : rs.getLong("report_pdf_size"),
+                rs.getString("photo1_original_name"),
+                rs.getObject("photo1_size") == null ? null : rs.getLong("photo1_size"),
+                rs.getString("photo2_original_name"),
+                rs.getObject("photo2_size") == null ? null : rs.getLong("photo2_size"),
                 rs.getLong("attendance_submitted"),
                 rs.getLong("attendance_present"), rs.getLong("attendance_verified"), events);
     }

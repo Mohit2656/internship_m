@@ -126,6 +126,26 @@ public class NotificationService {
                 studentId,key,type,title,message,reason,mentor,url,Timestamp.from(at),session);
     }
 
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void notifyAdmins(String key, String type, String title, String message, String actionUrl, Instant at) {
+        for (Long adminId : jdbc.queryForList("select id from users where role='ADMIN' and active=true order by id", Long.class)) {
+            create(adminId, key, type, title, message, null, null, actionUrl, at, null);
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void notifyIndustryMentor(
+            Long industryMentorUserId,
+            Long academicSessionId,
+            String key,
+            String type,
+            String title,
+            String message,
+            String actionUrl,
+            Instant at) {
+        create(industryMentorUserId, key, type, title, message, null, null, actionUrl, at, academicSessionId);
+    }
+
     @Transactional(readOnly=true)
     public Inbox list(UserPrincipal principal, int page) {
         return list(principal, page, null);
@@ -187,7 +207,7 @@ public class NotificationService {
     }
     private Long student(UserPrincipal principal) {
         // Controller paths enforce the caller's role; every query is still bound to its authenticated owner.
-        if(principal==null || !principal.active() || !("STUDENT".equals(principal.role()) || "ADMIN".equals(principal.role())))
+        if(principal==null || !principal.active() || !("STUDENT".equals(principal.role()) || "ADMIN".equals(principal.role()) || "INDUSTRY_MENTOR".equals(principal.role())))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Notification access required");
         return principal.id();
     }

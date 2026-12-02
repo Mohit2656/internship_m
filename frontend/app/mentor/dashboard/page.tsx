@@ -7,6 +7,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { api } from "@/lib/api";
 import { MentorAccount } from "@/lib/mentor-accounts";
 import { StudentAttendanceSummary } from "@/components/AttendanceAbsenceOverview";
+import { IndustryUpdatesPanel } from "@/components/IndustryUpdatesPanel";
 
 type MentorNotification = {
   id: number;
@@ -417,6 +418,7 @@ function MentorDashboardContent() {
           )}
         </div>
       )}
+      <IndustryUpdatesPanel role="MENTOR" />
     </main>
   );
 }

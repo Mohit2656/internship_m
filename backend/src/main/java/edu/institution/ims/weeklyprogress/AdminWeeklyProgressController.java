@@ -32,4 +32,12 @@ public class AdminWeeklyProgressController {
         return edu.institution.ims.monthlyprogress.MonthlyProgressDownloads.response(service.adminAttachment(periodId),
                 !download);
     }
+
+    @GetMapping("/{periodId}/photo/{slot}")
+    public org.springframework.http.ResponseEntity<?> photo(@PathVariable Long periodId,
+            @PathVariable int slot,
+            @RequestParam(defaultValue = "false") boolean download) {
+        return edu.institution.ims.monthlyprogress.MonthlyProgressDownloads.response(
+                service.adminPhoto(periodId, slot), !download);
+    }
 }

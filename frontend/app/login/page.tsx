@@ -12,11 +12,13 @@ const loginOptions = [
   { role: "STUDENT", label: "Student Login", icon: "student" },
   { role: "ADMIN", label: "IIIC Incharge Login", icon: "admin" },
   { role: "MENTOR", label: "Faculty Mentor Login", icon: "mentor" },
+  { role: "INDUSTRY_MENTOR", label: "Industry Mentor Login", icon: "industry" },
 ] as const;
 
 function RoleIcon({ type }: { type: (typeof loginOptions)[number]["icon"] }) {
   if (type === "student") return <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m3 11 13-6 13 6-13 6-13-6Z"/><path d="M8.5 14v7.5c4.5 3 10.5 3 15 0V14M28.5 11v9"/><path d="M10 27h12"/></svg>;
   if (type === "admin") return <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="9" r="4.5"/><circle cx="6.5" cy="12.5" r="3.5"/><circle cx="25.5" cy="12.5" r="3.5"/><path d="M8.5 26v-2.5a7.5 7.5 0 0 1 15 0V26H8.5Z"/><path d="M1.5 26v-2a5 5 0 0 1 6-4.9M30.5 26v-2a5 5 0 0 0-6-4.9"/></svg>;
+  if (type === "industry") return <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 27V11l8 4V11l8 4V6h8v21H4Z"/><path d="M10 27v-4h4v4M20 27v-4h4v4"/></svg>;
   return <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="8" r="5"/><path d="M7.5 27v-5a8.5 8.5 0 0 1 17 0v5H7.5Z"/><path d="m12.5 17 3.5 4 3.5-4M16 21v6M7.5 22H4v5h5M24.5 22H28v5h-5"/></svg>;
 }
 
@@ -35,7 +37,20 @@ function LoginContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const destination = (account: AuthUser) => account.role === "ADMIN" ? "/admin/dashboard" : account.role === "MENTOR" ? account.mustChangePassword ? "/mentor/change-password" : "/mentor/dashboard" : account.mustChangePassword ? "/student/change-password" : "/student/dashboard";
+  const destination = (account: AuthUser) =>
+    account.role === "ADMIN"
+      ? "/admin/dashboard"
+      : account.role === "MENTOR"
+      ? account.mustChangePassword
+        ? "/mentor/change-password"
+        : "/mentor/dashboard"
+      : account.role === "INDUSTRY_MENTOR"
+      ? account.mustChangePassword
+        ? "/industry-mentor/change-password"
+        : "/industry-mentor/dashboard"
+      : account.mustChangePassword
+      ? "/student/change-password"
+      : "/student/dashboard";
 
   useEffect(() => {
     if (!loading && user) router.replace(destination(user));

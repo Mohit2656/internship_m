@@ -578,12 +578,12 @@ html[data-theme="dark"] .back-pill:hover {
   .app-navigation, .app-navigation[data-open="true"] { display: flex; flex-wrap: wrap; grid-column: 2; grid-row: 1; gap: .125rem; max-height: none; overflow: visible; padding: 0; margin: 0; border: 0; }
   .app-topbar-actions { grid-column: 3; grid-row: 1; }
   .app-menu-toggle { display: none; }
-  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"]) .app-topbar-inner { grid-template-columns: minmax(0, 1fr) auto; max-width: none; width: 100%; }
-  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"]) .app-topbar-actions { grid-column: 2; }
-  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"]) .student-app-layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); width: 100%; }
-  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"]) .student-sidebar { position: sticky; top: 4.75rem; z-index: 20; visibility: visible; width: 17rem; height: calc(100dvh - 4.75rem); padding-top: 1rem; box-shadow: none; pointer-events: auto; transform: none; }
-  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"]) .student-sidebar-close { display: none; }
-  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"]) .student-sidebar-backdrop { display: none; }
+  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"],[data-role="INDUSTRY_MENTOR"]) .app-topbar-inner { grid-template-columns: minmax(0, 1fr) auto; max-width: none; width: 100%; }
+  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"],[data-role="INDUSTRY_MENTOR"]) .app-topbar-actions { grid-column: 2; }
+  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"],[data-role="INDUSTRY_MENTOR"]) .student-app-layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); width: 100%; }
+  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"],[data-role="INDUSTRY_MENTOR"]) .student-sidebar { position: sticky; top: 4.75rem; z-index: 20; visibility: visible; width: 17rem; height: calc(100dvh - 4.75rem); padding-top: 1rem; box-shadow: none; pointer-events: auto; transform: none; }
+  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"],[data-role="INDUSTRY_MENTOR"]) .student-sidebar-close { display: none; }
+  .app-frame:is([data-role="STUDENT"],[data-role="ADMIN"],[data-role="MENTOR"],[data-role="INDUSTRY_MENTOR"]) .student-sidebar-backdrop { display: none; }
   .app-primary-links { display: flex; grid-column: 2; grid-row: 1; align-items: center; gap: .25rem; }
   .app-primary-links .app-nav-link { white-space: nowrap; }
   .app-navigation-grouped, .app-navigation-grouped[data-open="true"] { display: none; grid-column: 1 / -1; grid-row: 2; padding-top: .875rem; margin-top: .875rem; border-top: 1px solid #e2e8f0; }

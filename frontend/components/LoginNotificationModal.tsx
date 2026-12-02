@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/monthly-progress";
-import { AppNotification, NotificationInbox, syncNotificationCount } from "@/lib/notifications";
+import { AppNotification, NotificationInbox, NotificationRole, notificationRolePath, syncNotificationCount } from "@/lib/notifications";
 
 export function LoginNotificationModal() {
   const pathname = usePathname();
@@ -29,10 +29,10 @@ export function LoginNotificationModal() {
     sessionStorage.setItem("ims:dashboard_notifications_shown", "true");
     sessionStorage.removeItem("ims:show_login_notifications");
 
-    const role = user.role.toLowerCase();
+    const rolePath = notificationRolePath((user.role as NotificationRole) || "STUDENT");
     setLoading(true);
     api
-      .get<NotificationInbox>(`/${role}/notifications`)
+      .get<NotificationInbox>(`${rolePath}/notifications`)
       .then(({ data }) => {
         setInbox(data);
         setIsOpen(true);
@@ -46,13 +46,13 @@ export function LoginNotificationModal() {
 
   if (!isOpen) return null;
 
-  const role = user?.role?.toLowerCase() || "student";
+  const rolePath = notificationRolePath((user?.role as NotificationRole) || "STUDENT");
   const notifications = inbox?.content || [];
   const unreadCount = inbox?.unreadCount || 0;
 
   const markAllRead = async () => {
     try {
-      await api.patch(`/${role}/notifications/read-all`);
+      await api.patch(`${rolePath}/notifications/read-all`);
       syncNotificationCount();
       if (inbox) {
         setInbox({
@@ -204,7 +204,7 @@ export function LoginNotificationModal() {
           </div>
           <div className="flex items-center gap-2">
             <Link
-              href={`/${role}/notifications`}
+              href={`${rolePath}/notifications`}
               onClick={() => setIsOpen(false)}
               className="compact-btn border border-[#1d4ed8] bg-[#eff6ff] text-[#1d4ed8] hover:border-[#1d4ed8] hover:bg-[#dbeafe] hover:text-[#1e3a8a] dark:border-[#80b7ff] dark:bg-[#182c48] dark:text-[#80b7ff] dark:hover:bg-[#243f62] dark:hover:text-[#dbeafe]"
             >

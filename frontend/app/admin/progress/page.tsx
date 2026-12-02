@@ -8,6 +8,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { WeeklyProgress } from "@/components/WeeklyProgress";
 import { MonthlyProgressReportList } from "@/components/MonthlyProgressReportList";
 import { AcademicSessionPicker } from "@/components/AcademicSessionPicker";
+import { IndustryUpdatesPanel } from "@/components/IndustryUpdatesPanel";
 import { useAcademicSessions } from "@/lib/academic-sessions";
 
 function AdminProgressContent() {
@@ -108,6 +109,7 @@ function AdminProgressContent() {
           )}
         </div>
       </div>
+      <IndustryUpdatesPanel role="ADMIN" sessionId={session.selected} />
     </main>
   );
 }

@@ -20,6 +20,8 @@ const groups: { heading: string; items: Item[] }[] = [
     items: [
       { href: "/admin/opportunities", label: "Opportunities" },
       { href: "/admin/progress", label: "Progress" },
+      { href: "/admin/assigned-tasks", label: "Assigned Tasks" },
+      { href: "/admin/feedback", label: "Feedback" },
       { href: "/admin/attendance", label: "Attendance" },
       { href: "/admin/internship-completions", label: "Completions" },
       { href: "/admin/reports", label: "Reports" },

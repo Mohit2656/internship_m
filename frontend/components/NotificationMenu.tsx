@@ -3,11 +3,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { NOTIFICATIONS_CHANGED, NotificationRole } from "@/lib/notifications";
+import { NOTIFICATIONS_CHANGED, NotificationRole, notificationRolePath } from "@/lib/notifications";
 
 export function NotificationMenu({ role = "STUDENT" }: { role?: NotificationRole } = {}) {
   const pathname = usePathname();
-  const notificationsPath = `/${role.toLowerCase()}/notifications`;
+  const notificationsPath = `${notificationRolePath(role)}/notifications`;
   const [unread, setUnread] = useState<number | null>(null);
   useEffect(() => {
     let active = true;

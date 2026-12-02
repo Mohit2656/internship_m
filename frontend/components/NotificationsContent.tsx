@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/monthly-progress";
-import { AppNotification, NotificationInbox, NotificationRole, syncNotificationCount } from "@/lib/notifications";
+import { AppNotification, NotificationInbox, NotificationRole, notificationRolePath, syncNotificationCount } from "@/lib/notifications";
 
 const eventLabels: Record<string, string> = {
   RESUME_UPLOADED: "Resume uploaded", RESUME_UPDATED: "Resume updated", RESUME_CORRECTED: "Resume corrected", RESUME_PARSED: "Resume analysis complete",
@@ -12,12 +12,14 @@ const eventLabels: Record<string, string> = {
   INTERNSHIP_DETAILS_SUBMITTED: "Internship details submitted", INTERNSHIP_DETAILS_UPDATED: "Internship details updated",
   OPPORTUNITY_MATCH: "Opportunity recommendation", ATTENDANCE_APPROVED: "Attendance approved", ATTENDANCE_REJECTED: "Attendance rejected", ATTENDANCE_MANUAL_REVIEW: "Attendance review requested",
   WEEKLY_REPORT_SUBMITTED: "Weekly report submitted", WEEKLY_REPORT_APPROVED: "Weekly report approved", WEEKLY_REPORT_REJECTED: "Weekly report rejected", WEEKLY_REPORT_REVIEWED: "Weekly report reviewed", WORKPLACE_REJECTED: "Workplace feedback", REPORT_APPROVED: "Report approved", REPORT_SUBMITTED: "Report submitted",
+  INDUSTRY_DIRECT_MESSAGE: "Direct message", INDUSTRY_FEEDBACK_SUBMITTED: "Industry mentor feedback", INDUSTRY_FEEDBACK_ACKNOWLEDGED: "Feedback acknowledged", INDUSTRY_FEEDBACK_REPLIED: "Feedback response",
 };
 const internshipApprovalTypes = new Set(["INTERNSHIP_MENTOR_APPROVED", "INTERNSHIP_IIIC_APPROVED"]);
 const internshipSubmissionTypes = new Set(["INTERNSHIP_DETAILS_SUBMITTED", "INTERNSHIP_DETAILS_UPDATED"]);
 
 export function RecentNotifications({ role = "ADMIN", sessionId }: { role?: NotificationRole; sessionId?: number | null }) {
-  const path = `/${role.toLowerCase()}/notifications`;
+  const rolePath = notificationRolePath(role);
+  const path = `${rolePath}/notifications`;
   const [inbox, setInbox] = useState<NotificationInbox | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -43,7 +45,7 @@ export function RecentNotifications({ role = "ADMIN", sessionId }: { role?: Noti
 
 export function NotificationsContent({ role = "STUDENT", sessionId, embedded = false }: { role?: NotificationRole; sessionId?: number | null; embedded?: boolean } = {}) {
   const router = useRouter();
-  const rolePath = `/${role.toLowerCase()}`;
+  const rolePath = notificationRolePath(role);
   const notificationsPath = `${rolePath}/notifications`;
   const [inbox, setInbox] = useState<NotificationInbox | null>(null);
   const [page, setPage] = useState(0);
@@ -84,7 +86,7 @@ export function NotificationsContent({ role = "STUDENT", sessionId, embedded = f
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-slate-950">Notifications</h1>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{role === "ADMIN" ? "Student resume updates and review activity in one place." : role === "MENTOR" ? "Attendance and progress submissions from your assigned students in one place." : "Internship approvals, new opportunities, report feedback, and deadline reminders in one place."}</p>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{role === "ADMIN" ? "Student resume updates and review activity in one place." : role === "MENTOR" ? "Attendance and progress submissions from your assigned students in one place." : role === "INDUSTRY_MENTOR" ? "Direct messages, feedback acknowledgements, and responses in one place." : "Internship approvals, new opportunities, report feedback, and deadline reminders in one place."}</p>
             </div>
             <button type="button" data-button-variant="outline" disabled={loading || busy || !inbox?.unreadCount} onClick={() => void markRead()} className="text-sm">Mark all as read</button>
           </div>
@@ -109,7 +111,7 @@ export function NotificationsContent({ role = "STUDENT", sessionId, embedded = f
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700 dark:text-slate-300">{item.message}</p>
           {item.rejectionReason && <div className="mt-3 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300"><p className="font-bold">Rejection reason</p><p className="mt-1 whitespace-pre-wrap break-words">{item.rejectionReason}</p></div>}
           <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{internshipApprovalTypes.has(item.type) ? "Approved: " : item.type === "ATTENDANCE_SUBMITTED" ? "Submitted: " : item.type === "OPPORTUNITY_PUBLISHED" ? "Published: " : item.type === "REPORT_REJECTED" ? "Rejected: " : "Notified: "}<time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>{item.mentorName && <> · Faculty mentor: {item.mentorName}</>}</p>
-          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void markRead(item, true)} className="compact-btn border border-[#1d4ed8] bg-[#114f87] text-white hover:border-[#1e40af] hover:bg-[#1e40af] active:border-[#1e3a8a] active:bg-[#1e3a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#60a5fa] dark:bg-[#1d4ed8] dark:hover:border-[#3b82f6] dark:hover:bg-[#1e40af]">{internshipApprovalTypes.has(item.type) ? "View internship" : internshipSubmissionTypes.has(item.type) ? "Review internship" : item.type === "ATTENDANCE_SUBMITTED" ? "View attendance" : item.type === "OPPORTUNITY_PUBLISHED" ? "View opportunity" : item.type === "REPORT_REJECTED" ? "Open report" : "Open task"}</button>{!item.readAt && <button type="button" data-button-variant="outline" disabled={busy} onClick={() => void markRead(item)} className="compact-btn border border-[#1d4ed8] bg-[#eff6ff] text-[#1d4ed8] hover:border-[#1d4ed8] hover:bg-[#dbeafe] hover:text-[#1e3a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#80b7ff] dark:bg-[#182c48] dark:text-[#80b7ff] dark:hover:bg-[#243f62] dark:hover:text-[#dbeafe]">Mark as read</button>}</div>
+          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void markRead(item, true)} className="compact-btn border border-[#1d4ed8] bg-[#114f87] text-white hover:border-[#1e40af] hover:bg-[#1e40af] active:border-[#1e3a8a] active:bg-[#1e3a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#60a5fa] dark:bg-[#1d4ed8] dark:hover:border-[#3b82f6] dark:hover:bg-[#1e40af]">{internshipApprovalTypes.has(item.type) ? "View internship" : internshipSubmissionTypes.has(item.type) ? "Review internship" : item.type === "ATTENDANCE_SUBMITTED" ? "View attendance" : item.type === "OPPORTUNITY_PUBLISHED" ? "View opportunity" : item.type === "REPORT_REJECTED" ? "Open report" : item.type === "INDUSTRY_DIRECT_MESSAGE" ? "Open message" : item.type.startsWith("INDUSTRY_FEEDBACK_") ? "Open feedback" : "Open task"}</button>{!item.readAt && <button type="button" data-button-variant="outline" disabled={busy} onClick={() => void markRead(item)} className="compact-btn border border-[#1d4ed8] bg-[#eff6ff] text-[#1d4ed8] hover:border-[#1d4ed8] hover:bg-[#dbeafe] hover:text-[#1e3a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#80b7ff] dark:bg-[#182c48] dark:text-[#80b7ff] dark:hover:bg-[#243f62] dark:hover:text-[#dbeafe]">Mark as read</button>}</div>
         </article>)}</div>}
         {inbox.totalPages > 1 && <div className="mt-6 flex items-center justify-between gap-3 text-sm"><button type="button" data-button-variant="outline" disabled={page === 0 || busy} onClick={() => setPage(value => value - 1)}>Previous</button><span>Page {page + 1} of {inbox.totalPages}</span><button type="button" data-button-variant="outline" disabled={page + 1 >= inbox.totalPages || busy} onClick={() => setPage(value => value + 1)}>Next</button></div>}
       </>}

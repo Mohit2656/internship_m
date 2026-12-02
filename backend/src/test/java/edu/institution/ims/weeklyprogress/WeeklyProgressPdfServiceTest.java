@@ -14,7 +14,7 @@ class WeeklyProgressPdfServiceTest {
                 "Company B",3,LocalDate.of(2026,11,2),LocalDate.of(2026,11,8),true,
                 "SUBMITTED","REJECTED","Implemented the saved attendance workflow.",2,
                 Instant.parse("2026-11-08T10:00:00Z"),7L,"mentor@example.edu",
-                Instant.parse("2026-11-09T10:00:00Z"),"Add test evidence.",null,null,5,4,4,List.of());
+                Instant.parse("2026-11-09T10:00:00Z"),"Add test evidence.",null,null,null,null,null,null,5,4,4,List.of());
 
         byte[] bytes=new WeeklyProgressPdfService().generate(week);
 

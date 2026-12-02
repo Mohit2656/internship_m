@@ -18,13 +18,19 @@ public class StudentWeeklyProgressController {
     @GetMapping public WeeklyProgressService.Overview overview(@AuthenticationPrincipal UserPrincipal principal,@RequestParam(required=false) Long internshipId) { return service.ownOverview(principal,internshipId); }
     @PostMapping("/{periodId}") public WeeklyProgressService.Week submit(@AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long periodId, @Valid @RequestBody SubmitRequest request) {
-        return service.submit(principal, periodId, request.revision(), request.workDescription());
+        return service.submit(principal, periodId, request.revision(), request.workDescription(), null, null, null);
     }
     @PostMapping(value="/{periodId}",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public WeeklyProgressService.Week submitWithPdf(@AuthenticationPrincipal UserPrincipal principal,@PathVariable Long periodId,
             @RequestPart("workDescription") String workDescription,@RequestParam(required=false) Integer revision,
-            @RequestPart(value="reportPdf",required=false) MultipartFile reportPdf) {
-        return service.submit(principal,periodId,revision,workDescription,reportPdf);
+            @RequestPart(value="reportPdf",required=false) MultipartFile reportPdf,
+            @RequestPart(value="photo1",required=false) MultipartFile photo1,
+            @RequestPart(value="photo2",required=false) MultipartFile photo2) {
+        return service.submit(principal,periodId,revision,workDescription,reportPdf,photo1,photo2);
+    }
+    @GetMapping("/{periodId}/photo/{slot}") public ResponseEntity<?> photo(@AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long periodId,@PathVariable int slot,@RequestParam(defaultValue="false") boolean download) {
+        return MonthlyProgressDownloads.response(service.ownPhoto(principal,periodId,slot),!download);
     }
     @GetMapping("/{periodId}/attachment") public ResponseEntity<?> attachment(@AuthenticationPrincipal UserPrincipal principal,
             @PathVariable Long periodId,@RequestParam(defaultValue="false") boolean download) {

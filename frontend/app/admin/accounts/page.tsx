@@ -7,23 +7,24 @@ import { AppFrame } from "@/components/AppFrame";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { StudentAccountsContent } from "@/components/StudentAccountsContent";
 import { MentorAccountsContent } from "@/components/MentorAccountsContent";
+import { IndustryMentorAccountsContent } from "@/components/IndustryMentorAccountsContent";
 
 function AdminAccountsContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams?.get("tab");
-  const [accountType, setAccountType] = useState<"students" | "mentors">(
-    tabParam === "mentors" ? "mentors" : "students"
+  const resolveTab = (val: string | null | undefined): "students" | "mentors" | "industry-mentors" =>
+    val === "mentors" ? "mentors" : val === "industry-mentors" ? "industry-mentors" : "students";
+  const [accountType, setAccountType] = useState<"students" | "mentors" | "industry-mentors">(
+    resolveTab(tabParam)
   );
 
   useEffect(() => {
-    if (tabParam === "mentors") {
-      setAccountType("mentors");
-    } else if (tabParam === "students") {
-      setAccountType("students");
+    if (tabParam === "mentors" || tabParam === "industry-mentors" || tabParam === "students") {
+      setAccountType(tabParam);
     }
   }, [tabParam]);
 
-  const handleTabChange = (type: "students" | "mentors") => {
+  const handleTabChange = (type: "students" | "mentors" | "industry-mentors") => {
     setAccountType(type);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -84,6 +85,21 @@ function AdminAccountsContent() {
           >
             Mentors
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-industry-mentors"
+            aria-selected={accountType === "industry-mentors"}
+            aria-controls="panel-industry-mentors"
+            onClick={() => handleTabChange("industry-mentors")}
+            className={`segmented-tab rounded-md px-3.5 py-1.5 text-xs sm:text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-1 ${
+              accountType === "industry-mentors"
+                ? "bg-blue-50 text-blue-700 font-semibold border border-blue-200/90 shadow-xs"
+                : "bg-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 border border-transparent font-medium"
+            }`}
+          >
+            Industry Mentors
+          </button>
         </div>
 
         <div className="mt-6">
@@ -91,9 +107,13 @@ function AdminAccountsContent() {
             <div id="panel-students" role="tabpanel" aria-labelledby="tab-students">
               <StudentAccountsContent embedded={true} />
             </div>
-          ) : (
+          ) : accountType === "mentors" ? (
             <div id="panel-mentors" role="tabpanel" aria-labelledby="tab-mentors">
               <MentorAccountsContent embedded={true} />
+            </div>
+          ) : (
+            <div id="panel-industry-mentors" role="tabpanel" aria-labelledby="tab-industry-mentors">
+              <IndustryMentorAccountsContent embedded={true} />
             </div>
           )}
         </div>
