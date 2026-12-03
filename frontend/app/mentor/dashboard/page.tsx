@@ -238,7 +238,7 @@ function MentorDashboardContent() {
                 <p className="mt-2 text-2xl font-bold text-slate-950">{totalPendingReviews}</p>
               </div>
               <div className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-500">
-                <span>{pendingAttendanceCount} attendance · {pendingProgressCount} weekly</span>
+                <span>{pendingAttendanceCount} attendance · {pendingProgressCount} progress</span>
                 <Link
                   href={pendingAttendanceCount > 0 ? "/mentor/attendance" : "/mentor/progress"}
                   data-button-variant="outline"
@@ -274,7 +274,10 @@ function MentorDashboardContent() {
                   Action Required
                 </h2>
                 <span className="text-[11px] font-semibold text-amber-800">
-                  {(pendingAttendanceCount > 0 ? 1 : 0) + (pendingProgressCount > 0 ? 1 : 0)} items pending
+                  {(() => {
+                    const count = (pendingAttendanceCount > 0 ? 1 : 0) + (pendingProgressCount > 0 ? 1 : 0);
+                    return `${count} ${count === 1 ? "item" : "items"} pending`;
+                  })()}
                 </span>
               </div>
 
@@ -345,7 +348,65 @@ function MentorDashboardContent() {
                   All Notifications →
                 </Link>
               </div>
-              <div className="mt-3 overflow-x-auto">
+              <div className="mt-3 space-y-3 md:hidden">
+                {notifications.map((item) => {
+                  const parsed = parseWorkflowNotification(item);
+                  const href = item.actionUrl?.startsWith("/mentor/") ? item.actionUrl : "/mentor/notifications";
+                  return (
+                    <article
+                      key={`mobile-${item.id}`}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-xs dark:border-slate-700 dark:bg-slate-800/50"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            item.readAt
+                              ? "bg-slate-100 text-slate-700"
+                              : "bg-blue-50 text-blue-700 border border-blue-200"
+                          }`}
+                        >
+                          {!item.readAt && <span className="h-1.5 w-1.5 rounded-full bg-blue-600" aria-hidden="true" />}
+                          {parsed.typeLabel}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">{parsed.student}</span>
+                      </div>
+                      <div className="mt-2.5 text-slate-700 dark:text-slate-300">
+                        {parsed.diffs.length > 0 ? (
+                          <ul className="space-y-1">
+                            {parsed.diffs.map((diff, idx) => (
+                              <li key={idx} className="leading-snug break-words">
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">{diff.field}:</span>{" "}
+                                <span className="text-slate-500">{diff.from}</span>{" "}
+                                <span className="text-slate-400">→</span>{" "}
+                                <span className="font-medium text-slate-900 dark:text-slate-100">{diff.to}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="leading-relaxed break-words">{parsed.summary}</p>
+                        )}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-700/70">
+                        <div className="flex items-center gap-2 text-slate-500">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">{formatDateTime(item.createdAt)}</span>
+                          <span className={`text-[11px] ${item.readAt ? "text-slate-400" : "font-semibold text-blue-700"}`}>
+                            {item.readAt ? "Read" : "Unread"}
+                          </span>
+                        </div>
+                        <Link
+                          href={href}
+                          data-button-variant="outline"
+                          className="ui-button compact-btn whitespace-nowrap"
+                        >
+                          Review →
+                        </Link>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[720px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -353,7 +414,7 @@ function MentorDashboardContent() {
                       <th className="py-2.5 px-3 whitespace-nowrap">Student</th>
                       <th className="py-2.5 px-3">Changes</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Time</th>
-                      <th className="py-2.5 pl-3 text-right whitespace-nowrap">Action</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -399,11 +460,11 @@ function MentorDashboardContent() {
                               {item.readAt ? "Read" : "Unread"}
                             </span>
                           </td>
-                          <td className="py-3 pl-3 text-right whitespace-nowrap">
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
                             <Link
                               href={href}
                               data-button-variant="outline"
-                              className="ui-button !px-2.5 !py-1 !text-xs whitespace-nowrap"
+                              className="ui-button compact-btn whitespace-nowrap"
                             >
                               Review →
                             </Link>

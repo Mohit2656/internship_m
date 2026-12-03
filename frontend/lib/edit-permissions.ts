@@ -5,7 +5,15 @@ export type EditPermission = {
   expiresAt: string | null;
 };
 
-export function permissionLabel(permission: EditPermission): string {
+export function permissionLabel(permission: EditPermission, role: "STUDENT" | "MENTOR" = "STUDENT"): string {
+  if (role === "MENTOR") {
+    if (permission.status === "NOT_REQUIRED") return "Editable by student until details are completed and saved";
+    if (permission.editable) return `One edit active until ${new Date(permission.expiresAt!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    if (permission.status === "EXPIRED") return "Locked — previous edit access expired. Grant edit access to allow edits.";
+    if (permission.status === "CONSUMED") return "Locked — student saved previous changes. Grant edit access to allow edits.";
+    if (permission.status === "REVOKED") return "Locked — edit access revoked. Grant edit access to allow edits.";
+    return "Locked — student cannot edit until you grant access";
+  }
   if (permission.status === "NOT_REQUIRED") return "Editable until details are completed and saved";
   if (permission.editable) return `One edit available until ${new Date(permission.expiresAt!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   if (permission.status === "EXPIRED") return "Locked — previous edit access expired. Request access from mentor to edit.";

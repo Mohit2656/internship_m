@@ -195,6 +195,9 @@ html[data-theme="dark"] .dropdown-item-btn:hover {
   color: #f8fafc !important;
 }
 
+.attendance-pct-btn {
+  color: inherit !important;
+}
 .attendance-pct-btn,
 .plain-link-btn {
   min-height: unset !important;
@@ -203,7 +206,6 @@ html[data-theme="dark"] .dropdown-item-btn:hover {
   border: none !important;
   border-radius: 0 !important;
   background: transparent !important;
-  color: inherit !important;
   font-size: inherit !important;
   font-weight: inherit !important;
   line-height: inherit !important;

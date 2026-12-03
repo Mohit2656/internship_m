@@ -481,7 +481,8 @@ public class StudentAttendanceDirectoryService {
                         && r.getEvidence().getLocationVerificationStatus() == LocationVerificationStatus.VERIFIED)
                         .count(),
                 submitted.stream()
-                        .filter(r -> AttendanceReviewResponse.from(r).status() == AttendanceReviewStatus.PENDING)
+                        .filter(r -> r.getAttendanceResult() == AttendanceResult.PENDING_MENTOR_REVIEW
+                                && AttendanceReviewResponse.from(r).status() == AttendanceReviewStatus.PENDING)
                         .count(),
                 submitted.stream()
                         .filter(r -> AttendanceReviewResponse.from(r).status() == AttendanceReviewStatus.APPROVED)

@@ -170,7 +170,7 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
               filter === "PRESENT" ? "bg-emerald-700 text-white" : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
             }`}
           >
-            Present ({history.totals.presentDays ?? presentDaysCount})
+            Present ({presentDaysCount})
           </button>
           <button
             type="button"
@@ -180,9 +180,9 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
               filter === "ABSENT" ? "bg-red-700 text-white" : "bg-red-50 text-red-800 hover:bg-red-100"
             }`}
           >
-            Absent ({history.totals.absentDays ?? absentDaysCount})
+            Absent ({absentDaysCount})
           </button>
-          {(pendingDaysCount > 0 || (history.totals.pendingDays ?? 0) > 0) && (
+          {pendingDaysCount > 0 && (
             <button
               type="button"
               aria-pressed={filter === "PENDING"}
@@ -191,7 +191,7 @@ export function StudentAttendanceHistory({ role, studentId, initialInternshipId,
                 filter === "PENDING" ? "bg-amber-600 text-white" : "bg-amber-50 text-amber-800 hover:bg-amber-100"
               }`}
             >
-              Pending Review ({history.totals.pendingDays ?? pendingDaysCount})
+              Pending Review ({pendingDaysCount})
             </button>
           )}
         </div>
@@ -587,7 +587,7 @@ export function AttendanceAbsenceOverview({ role, sessionId }: { role: "ADMIN" |
     </div>
 
     {error && <p role="alert" className="mt-4 text-red-700 dark:text-red-400">{error}</p>}
-    {loading ? <p role="status" className="mt-4 text-slate-500 dark:text-slate-400">Loading students...</p> : (!error || rows.length > 0) && <div className="mt-4 w-full overflow-x-auto min-h-[300px]"><table className="w-full min-w-[760px] text-left text-sm text-slate-900 dark:text-slate-100"><thead><tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:text-slate-400">{headers.map((label, idx) => <th key={label || `col-${idx}`} className={`break-words p-3 ${idx === 0 ? "w-10 text-center" : ""}`}>{label}</th>)}</tr></thead>
+    {loading ? <p role="status" className="mt-4 text-slate-500 dark:text-slate-400">Loading students...</p> : (!error || rows.length > 0) && <div className="mt-4 w-full overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm text-slate-900 dark:text-slate-100"><thead><tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:text-slate-400">{headers.map((label, idx) => <th key={label || `col-${idx}`} className={`break-words p-3 ${idx === 0 ? "w-10 text-center" : ""}`}>{label}</th>)}</tr></thead>
       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{sortedAndFiltered.map(row => {
         const isNotSecured = row.workflowStatus === "NOT_SECURED" || !row.internshipId;
         const expanded = !isNotSecured && selected?.studentUserId === row.studentUserId && selected?.internshipId === row.internshipId;
@@ -671,6 +671,14 @@ export function AttendanceAbsenceOverview({ role, sessionId }: { role: "ADMIN" |
                           </span>
                         ) : row.reviewSummary.submitted === 0 ? (
                           <span className="text-slate-500 dark:text-slate-400">No submissions</span>
+                        ) : row.reviewSummary.approved === 0 && row.reviewSummary.rejected === 0 ? (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                            {row.reviewSummary.gpsVerified > 0
+                              ? `${row.reviewSummary.gpsVerified} Verified`
+                              : row.reviewSummary.manualReview > 0
+                                ? `${row.reviewSummary.manualReview} Manual Review`
+                                : `${row.reviewSummary.submitted} Finalized`}
+                          </span>
                         ) : (
                           <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
                             {row.reviewSummary.approved} Approved
@@ -722,9 +730,20 @@ export function AttendanceAbsenceOverview({ role, sessionId }: { role: "ADMIN" |
               </>
             )}
           </tr>
-          {expanded && <tr><td colSpan={role === "MENTOR" ? 6 : 9} className="max-w-0 px-3 pb-5"><StudentAttendanceHistory key={`${row.studentUserId}-${row.internshipId}`} id={historyId} role={role} studentId={row.studentUserId} initialInternshipId={row.internshipId} name={row.studentName || displayUid} onBack={() => setSelected(null)} onChanged={() => setRevision(value => value + 1)} /></td></tr>}
         </Fragment>;
       })}</tbody>
     </table>{!sortedAndFiltered.length && <p className="p-3 text-slate-500 dark:text-slate-400">No matching students.</p>}</div>}
+    {selected && !(selected.workflowStatus === "NOT_SECURED" || !selected.internshipId) && (
+      <StudentAttendanceHistory
+        key={`${selected.studentUserId}-${selected.internshipId}`}
+        id={`attendance-history-${role.toLowerCase()}-${selected.studentUserId}-${selected.internshipId ?? "none"}`}
+        role={role}
+        studentId={selected.studentUserId}
+        initialInternshipId={selected.internshipId}
+        name={selected.studentName?.trim() || formatNumericUid(selected.uid)}
+        onBack={() => setSelected(null)}
+        onChanged={() => setRevision(value => value + 1)}
+      />
+    )}
   </section>;
 }

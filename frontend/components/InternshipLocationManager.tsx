@@ -336,9 +336,9 @@ export function InternshipLocationManager({
           {approvalMessage && <p role="status" className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">{approvalMessage}</p>}
 
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            <label className="text-sm font-semibold text-slate-700">Latitude<input type="number" step="0.000001" min="-90" max="90" value={latitude} readOnly className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
-            <label className="text-sm font-semibold text-slate-700">Longitude<input type="number" step="0.000001" min="-180" max="180" value={longitude} readOnly className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
-            <label className="text-sm font-semibold text-slate-700">Radius (meters)<input type="number" step="1" min="10" max="5000" value={radius} readOnly={scope !== "admin"} onChange={event => setRadius(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
+            <label htmlFor={`workplace-lat-${scope}-${studentId ?? "self"}`} className="text-sm font-semibold text-slate-700">Latitude<input id={`workplace-lat-${scope}-${studentId ?? "self"}`} name="latitude" type="number" step="0.000001" min="-90" max="90" value={latitude} readOnly className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
+            <label htmlFor={`workplace-lng-${scope}-${studentId ?? "self"}`} className="text-sm font-semibold text-slate-700">Longitude<input id={`workplace-lng-${scope}-${studentId ?? "self"}`} name="longitude" type="number" step="0.000001" min="-180" max="180" value={longitude} readOnly className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
+            <label htmlFor={`workplace-radius-${scope}-${studentId ?? "self"}`} className="text-sm font-semibold text-slate-700">Radius (meters)<input id={`workplace-radius-${scope}-${studentId ?? "self"}`} name="radiusMeters" type="number" step="1" min="10" max="5000" value={radius} readOnly={scope !== "admin"} onChange={event => setRadius(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-normal" /></label>
           </div>
 
           {scope === "admin" && correction && (
@@ -375,7 +375,7 @@ export function InternshipLocationManager({
               </div>
               {scope === "mentor" && !correction && (
                 <>
-                  <label className="block text-sm font-semibold">Review remarks (required for rejection)<textarea value={reason} maxLength={500} onChange={e => setReason(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 p-3" /></label>
+                  <label htmlFor={`workplace-remarks-${scope}-${studentId ?? "self"}`} className="block text-sm font-semibold">Review remarks (required for rejection)<textarea id={`workplace-remarks-${scope}-${studentId ?? "self"}`} name="reviewRemarks" value={reason} maxLength={500} onChange={e => setReason(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 p-3" /></label>
                   <div className="flex gap-3">
                     <button data-button-variant={workplaceApproved ? "approved" : undefined} disabled={saving || confirming || radiusChanged || workplaceApproved} onClick={() => void confirm("APPROVE")} className="text-sm">{workplaceApproved ? "Approved" : "Approve workplace"}</button>
                     <button data-button-variant="outline" disabled={saving || confirming || radiusChanged || reason.trim().length < 5 || Boolean(location.coordinatesLocked)} onClick={() => void confirm("REJECT")} className="text-sm">Reject workplace</button>
