@@ -127,11 +127,22 @@ export function LoginNotificationModal() {
             <p className="py-8 text-center text-xs text-slate-500">Checking for new updates…</p>
           ) : notifications.length === 0 ? (
             <div className="py-8 text-center">
-              <span className="text-3xl">🎉</span>
-              <p className="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <svg
+                className="mx-auto h-15 w-15 text-emerald-600 dark:text-emerald-400"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z"
+                />
+              </svg>
+              <p className="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-300">
                 You're all caught up!
               </p>
-              <p className="text-[11px] text-slate-400">No new notifications right now.</p>
+              <p className="mt-0.5 text-[11px] text-slate-400">No new notifications right now.</p>
             </div>
           ) : (
             notifications.slice(0, 6).map((item) => {
