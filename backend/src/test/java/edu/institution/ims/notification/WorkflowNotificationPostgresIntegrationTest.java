@@ -36,6 +36,8 @@ class WorkflowNotificationPostgresIntegrationTest extends MentorNotificationInte
         assertThat(notifications.unread(UserPrincipal.from(otherMentor)).unreadCount()).isZero();
         notifications.markRead(UserPrincipal.from(mentor), inbox.content().get(0).id());
         assertThat(notifications.unread(UserPrincipal.from(mentor)).unreadCount()).isEqualTo(1);
+        assertThat(notifications.list(UserPrincipal.from(mentor), 0).content())
+                .extracting(NotificationService.Notification::title).containsExactly("Week 1");
         assignment.end(NOW.plusSeconds(2)); assignments.flush();
         assertThat(notifications.list(UserPrincipal.from(mentor), 0).content()).isEmpty();
         assertThat(jdbc.queryForObject("select count(*) from mentor_notifications", Long.class)).isEqualTo(2);

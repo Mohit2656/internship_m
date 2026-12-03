@@ -157,13 +157,13 @@ public class NotificationService {
         boolean isAdmin = "ADMIN".equals(principal.role());
         Long targetSession = sessionId != null ? sessionId : (isAdmin && sessions != null ? sessions.activeId() : null);
 
-        String countSql = "select count(*) from student_notifications where student_user_id=?"
+        String countSql = "select count(*) from student_notifications where student_user_id=? and read_at is null"
                 + (targetSession != null ? " and academic_session_id = ?" : "");
         long total = targetSession != null
                 ? jdbc.queryForObject(countSql, Long.class, owner, targetSession)
                 : jdbc.queryForObject(countSql, Long.class, owner);
 
-        String selectSql = "select * from student_notifications where student_user_id=?"
+        String selectSql = "select * from student_notifications where student_user_id=? and read_at is null"
                 + (targetSession != null ? " and academic_session_id = ?" : "")
                 + " order by created_at desc,id desc limit ? offset ?";
         List<Notification> rows = targetSession != null

@@ -55,16 +55,16 @@ export function MonthlyProgressReportList({
       .finally(() => setLoading(false));
   }, [scope, internshipId, sessionId]);
 
-  async function file(report: MonthlyProgressReport, kind: "photo" | "pdf") {
-    const key = `${report.id}-${kind}`;
+  async function file(report: MonthlyProgressReport, kind: "photo" | "pdf", downloadPhoto = false) {
+    const key = `${report.id}-${kind}${downloadPhoto ? "-download" : ""}`;
     setBusy(key);
     setError("");
     try {
       await openPrivateFile(
-        `/${scope}/monthly-progress/${report.id}/${kind}`,
+        `/${scope}/monthly-progress/${report.id}/${kind}${kind === "photo" && downloadPhoto ? "?download=true" : ""}`,
         kind === "pdf"
           ? `Monthly_Progress_${report.uid ?? "Student"}_Internship_${report.internshipNumber}_Month_${report.reportMonthNumber}.pdf`
-          : undefined
+          : downloadPhoto ? report.photoOriginalName : undefined
       );
     } catch (cause) {
       setError(privateFileErrorMessage(cause, kind));
@@ -232,6 +232,14 @@ export function MonthlyProgressReportList({
             className="text-xs"
           >
             {busy === `${report.id}-photo` ? "Opening…" : "View Photograph"}
+          </button>
+          <button
+            data-button-variant="outline"
+            onClick={() => file(report, "photo", true)}
+            disabled={busy === `${report.id}-photo-download`}
+            className="text-xs"
+          >
+            {busy === `${report.id}-photo-download` ? "Downloading…" : "Download Photograph"}
           </button>
           <button
             onClick={() => file(report, "pdf")}

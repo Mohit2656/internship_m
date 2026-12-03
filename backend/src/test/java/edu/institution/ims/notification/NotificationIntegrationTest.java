@@ -74,7 +74,8 @@ class NotificationIntegrationTest {
         freshService.opportunityPublished(opportunityRecords.findById(draft.id()).orElseThrow());
         assertThat(freshService.list(principal(first),0).content()).containsExactly(notification);
         assertThat(freshService.markRead(principal(first),notification.id()).unreadCount()).isZero();
-        assertThat(new NotificationService(jdbc,Clock.systemUTC()).list(principal(first),0).content().get(0).readAt()).isNotNull();
+        assertThat(new NotificationService(jdbc,Clock.systemUTC()).list(principal(first),0).content()).isEmpty();
+        assertThat(jdbc.queryForObject("select read_at is not null from student_notifications where id=?",Boolean.class,notification.id())).isTrue();
         assertThat(notifications.unread(principal(second)).unreadCount()).isEqualTo(1);
     }
 
@@ -121,8 +122,10 @@ class NotificationIntegrationTest {
         Long id=inbox.content().get(0).id();
         assertThatThrownBy(() -> notifications.markRead(principal(second),id)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(notifications.markRead(principal(first),id).unreadCount()).isEqualTo(1);
+        assertThat(notifications.list(principal(first),0).content()).hasSize(1).noneMatch(item -> item.id().equals(id));
         assertThat(notifications.markRead(principal(first),id).unreadCount()).isEqualTo(1);
         assertThat(notifications.markAllRead(principal(first)).unreadCount()).isZero();
+        assertThat(notifications.list(principal(first),0).content()).isEmpty();
         assertThat(notifications.unread(principal(second)).unreadCount()).isEqualTo(1);
         assertThatThrownBy(() -> notifications.list(UserPrincipal.from(new User("mentor@example.edu","unused",Role.MENTOR,true)),0)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }

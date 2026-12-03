@@ -57,9 +57,10 @@ public class MentorNotificationService {
     public NotificationService.Inbox list(UserPrincipal principal, int page) {
         Long owner = mentor(principal);
         int safePage = Math.max(0, Math.min(page, 1_000_000));
-        long total = jdbc.queryForObject("select count(*) from mentor_notifications where " + VISIBLE, Long.class, owner);
+        long total = jdbc.queryForObject("select count(*) from mentor_notifications where " + VISIBLE
+                + " and read_at is null", Long.class, owner);
         var rows = jdbc.query("select * from mentor_notifications where " + VISIBLE
-                        + " order by created_at desc,id desc limit ? offset ?",
+                        + " and read_at is null order by created_at desc,id desc limit ? offset ?",
                 (rs, n) -> new NotificationService.Notification(rs.getLong("id"), rs.getString("notification_type"),
                         rs.getString("title"), rs.getString("message"), null, null, rs.getString("action_url"),
                         rs.getTimestamp("created_at").toInstant(),

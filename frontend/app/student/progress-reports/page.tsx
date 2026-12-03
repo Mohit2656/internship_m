@@ -125,13 +125,14 @@ function MonthlyProgressView({ internshipId }: { internshipId?: number | null })
     }
   }
 
-  async function file(id: number, kind: "photo" | "pdf", uid?: string | null, month?: number, internshipNumber?: number) {
-    setBusy(`${id}-${kind}`);
+  async function file(id: number, kind: "photo" | "pdf", uid?: string | null, month?: number, internshipNumber?: number, photoName?: string) {
+    const downloadPhoto = kind === "photo" && Boolean(photoName);
+    setBusy(`${id}-${kind}${downloadPhoto ? "-download" : ""}`);
     setError("");
     try {
       await openPrivateFile(
-        `/student/monthly-progress/${id}/${kind}`,
-        kind === "pdf" ? `Monthly_Progress_${uid ?? "Student"}_Internship_${internshipNumber ?? 1}_Month_${month}.pdf` : undefined
+        `/student/monthly-progress/${id}/${kind}${downloadPhoto ? "?download=true" : ""}`,
+        kind === "pdf" ? `Monthly_Progress_${uid ?? "Student"}_Internship_${internshipNumber ?? 1}_Month_${month}.pdf` : photoName
       );
     } catch (cause) {
       setError(privateFileErrorMessage(cause, kind));
@@ -305,6 +306,13 @@ function MonthlyProgressView({ internshipId }: { internshipId?: number | null })
                               className="ui-button text-sm"
                             >
                               {busy === `${period.report.id}-photo` ? "Opening…" : "View Photograph"}
+                            </button>
+                            <button
+                              data-button-variant="outline"
+                              onClick={() => file(period.report!.id, "photo", undefined, undefined, undefined, period.report!.photoOriginalName)}
+                              className="ui-button text-sm"
+                            >
+                              {busy === `${period.report.id}-photo-download` ? "Downloading…" : "Download Photograph"}
                             </button>
                             {period.report.reportPdfOriginalName && (
                               <>

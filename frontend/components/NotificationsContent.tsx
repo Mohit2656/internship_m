@@ -64,10 +64,23 @@ export function NotificationsContent({ role = "STUDENT", sessionId, embedded = f
     return () => { abort.abort(); window.clearInterval(timer); window.removeEventListener("focus", refresh); };
   }, [notificationsPath, page, revision, sessionId]);
   async function markRead(notification?: AppNotification, open = false) {
+    if (notification?.readAt) {
+      setInbox(current => current ? { ...current, content: current.content.filter(item => item.id !== notification.id) } : current);
+      if (open && notification.actionUrl.startsWith(`${rolePath}/`)) router.push(notification.actionUrl);
+      return;
+    }
     if (busy) return; setBusy(true); setError("");
     try {
-      if (!notification || !notification.readAt) await api.patch(notification ? `${notificationsPath}/${notification.id}/read` : `${notificationsPath}/read-all`);
-      syncNotificationCount(); setRevision(value => value + 1);
+      const { data } = await api.patch<{ unreadCount: number }>(notification ? `${notificationsPath}/${notification.id}/read` : `${notificationsPath}/read-all`);
+      setInbox(current => {
+        if (!current) return current;
+        const unreadCount = data?.unreadCount ?? Math.max(0, current.unreadCount - (notification ? 1 : current.unreadCount));
+        if (!notification) return { ...current, content: [], totalElements: 0, totalPages: 0, unreadCount };
+        const content = current.content.filter(item => item.id !== notification.id);
+        const totalElements = Math.max(0, (current.totalElements ?? current.content.length) - (content.length === current.content.length ? 0 : 1));
+        return { ...current, content, totalElements, totalPages: Math.ceil(totalElements / 30), unreadCount };
+      });
+      syncNotificationCount();
       if (open && notification && notification.actionUrl.startsWith(`${rolePath}/`)) router.push(notification.actionUrl);
     } catch { setError("Notifications could not be updated. Please try again."); }
     finally { setBusy(false); }
@@ -105,7 +118,7 @@ export function NotificationsContent({ role = "STUDENT", sessionId, embedded = f
       {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}<button type="button" data-button-variant="text" onClick={() => setRevision(value => value + 1)} className="ml-3">Retry</button></p>}
       {loading ? <p role="status" className="mt-6 rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading notifications...</p> : inbox && <>
         {!embedded && <p role="status" className="mt-5 text-sm font-semibold text-blue-700">{inbox.unreadCount} unread</p>}
-        {inbox.content.length === 0 ? <section className="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center"><h2 className="font-semibold text-slate-900">No notifications yet</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">{role === "ADMIN" ? "Student resume updates and review activity will appear here." : role === "MENTOR" ? "Attendance and progress submissions from your assigned students will appear here." : "Internship approvals, new opportunities, report feedback, and deadline reminders will appear here."}</p><Link href={role === "ADMIN" ? "/admin/students" : role === "MENTOR" ? "/mentor/attendance" : "/student/opportunities"} className="ui-button mt-5 text-sm">{role === "ADMIN" ? "View students" : role === "MENTOR" ? "View attendance" : "Browse opportunities"}</Link></section> : <div className="mt-4 space-y-3" aria-busy={busy}>{inbox.content.map(item => <article key={item.id} className={`rounded-xl border p-4 sm:p-5 ${item.readAt ? "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" : "border-blue-200 bg-blue-50/60 dark:border-blue-900/40 dark:bg-blue-950/20"}`}>
+        {inbox.content.length === 0 ? <section className="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center"><h2 className="font-semibold text-slate-900">No notifications yet</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">{role === "ADMIN" ? "Student resume updates and review activity will appear here." : role === "MENTOR" ? "Attendance and progress submissions from your assigned students will appear here." : role === "INDUSTRY_MENTOR" ? "Direct messages, feedback acknowledgements, and responses will appear here." : "Internship approvals, new opportunities, report feedback, and deadline reminders will appear here."}</p>{role !== "INDUSTRY_MENTOR" && <Link href={role === "ADMIN" ? "/admin/students" : role === "MENTOR" ? "/mentor/attendance" : "/student/opportunities"} className="ui-button mt-5 text-sm">{role === "ADMIN" ? "View students" : role === "MENTOR" ? "View attendance" : "Browse opportunities"}</Link>}</section> : <div className="mt-4 space-y-3" aria-busy={busy}>{inbox.content.map(item => <article key={item.id} className={`rounded-xl border p-4 sm:p-5 ${item.readAt ? "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" : "border-blue-200 bg-blue-50/60 dark:border-blue-900/40 dark:bg-blue-950/20"}`}>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-blue-700">{item.type === "INTERNSHIP_MENTOR_APPROVED" ? "Faculty mentor approval" : item.type === "INTERNSHIP_IIIC_APPROVED" ? "IIIC coordinator approval" : item.type === "ATTENDANCE_SUBMITTED" ? "Attendance submitted" : item.type === "OPPORTUNITY_PUBLISHED" ? "New opportunity" : item.type === "REPORT_REJECTED" ? "Report feedback" : eventLabels[item.type] ?? item.type.replaceAll("_", " ").toLowerCase()}</p>
           <div className="flex flex-wrap items-start justify-between gap-3"><h2 className="min-w-0 break-words text-base sm:text-lg font-bold text-slate-950 dark:text-slate-100">{item.title}</h2><span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${item.readAt ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" : "bg-blue-700 text-white"}`}>{item.readAt ? "Read" : "Unread"}</span></div>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700 dark:text-slate-300">{item.message}</p>

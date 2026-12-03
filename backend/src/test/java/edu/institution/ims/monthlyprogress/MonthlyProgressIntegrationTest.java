@@ -86,6 +86,11 @@ class MonthlyProgressIntegrationTest {
         var downloaded=mvc.perform(get("/api/v1/student/monthly-progress/{id}/photo",id).cookie(student)).andExpect(status().isOk())
             .andExpect(header().string("Content-Type","image/png")).andReturn();
         assertThat(downloaded.getResponse().getContentAsByteArray()).isEqualTo(source.getBytes());
+        assertThat(downloaded.getResponse().getHeader("Content-Disposition")).contains("inline", "progress.png");
+        var photoAttachment=mvc.perform(get("/api/v1/student/monthly-progress/{id}/photo",id)
+                .param("download","true").cookie(student)).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(photoAttachment.getHeader("Content-Disposition")).contains("attachment", "progress.png");
+        assertThat(photoAttachment.getContentAsByteArray()).isEqualTo(source.getBytes());
         assertThat(pdfText(student,id)).contains("PENDING_MENTOR_REVIEW","not yet approved").doesNotContain("GPS","EXIF","Geo-tag","Latitude","Longitude","workplace");
         var studentPdf=mvc.perform(get("/api/v1/student/monthly-progress/{id}/pdf",id).cookie(student))
                 .andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_PDF)).andReturn().getResponse();

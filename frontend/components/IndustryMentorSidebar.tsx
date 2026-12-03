@@ -15,7 +15,7 @@ const groups: Array<{ heading: string; items: Item[] }> = [
         nested: "/industry-mentor/students",
       },
       { href: "/industry-mentor/feedback", label: "Feedback" },
-      { href: "/industry-mentor/communication", label: "Communication" },
+      { href: "/industry-mentor/direct-messages", label: "Direct Messages" },
     ],
   },
   {

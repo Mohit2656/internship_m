@@ -154,6 +154,13 @@ class WeeklyProgressIntegrationTest {
                 .andExpect(status().isOk()).andExpect(content().bytes(original));
         mvc.perform(get("/api/v1/student/weekly-progress/{id}/photo/1",first.id()).with(user(principal)))
                 .andExpect(status().isOk()).andExpect(content().bytes(jpeg));
+        mvc.perform(get("/api/v1/student/weekly-progress/{id}/photo/1",first.id())
+                .param("download","true").with(user(principal)))
+                .andExpect(status().isOk()).andExpect(content().bytes(jpeg))
+                .andExpect(header().string(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.hamcrest.Matchers.containsString("attachment")))
+                .andExpect(header().string(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.hamcrest.Matchers.containsString("work1.jpg")));
         mvc.perform(get("/api/v1/mentor/weekly-progress/{id}/photo/2",first.id()).with(user(reviewer)))
                 .andExpect(status().isOk()).andExpect(content().bytes(png));
         mvc.perform(get("/api/v1/admin/weekly-progress/{id}/photo/1",first.id()).with(user(UserPrincipal.from(admin))))
