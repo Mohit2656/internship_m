@@ -58,7 +58,7 @@ export function AttendanceHolidayExceptions({ onChanged }: { onChanged?: () => v
           type="button"
           data-button-variant="outline"
           onClick={loadExceptions}
-          className="text-xs"
+          className="compact-btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs"
         >
           Refresh
         </button>

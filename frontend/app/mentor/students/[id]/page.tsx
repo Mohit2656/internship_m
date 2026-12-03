@@ -341,7 +341,7 @@ function MentorStudentProfilePage() {
                                       type="button"
                                       data-button-variant="outline"
                                       onClick={() => setPreviewDoc(doc)}
-                                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                      className="compact-btn rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                                     >
                                       View
                                     </button>
@@ -349,7 +349,7 @@ function MentorStudentProfilePage() {
                                       type="button"
                                       data-button-variant="outline"
                                       onClick={() => handleDownload(doc.id!, doc.originalFileName || "document")}
-                                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                      className="compact-btn rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                                     >
                                       Download
                                     </button>

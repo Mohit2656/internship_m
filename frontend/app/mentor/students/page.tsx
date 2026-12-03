@@ -8,6 +8,13 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { api } from "@/lib/api";
 import { StudentAttendanceSummary, formatAttendancePercentage, formatAttendanceDays } from "@/components/AttendanceAbsenceOverview";
 import { AssignedStudent, buildMentorStudentRoster } from "@/lib/mentor-student-roster";
+import { Branch, branchLabels } from "@/lib/opportunities";
+
+function formatBranchLabel(branch?: string | null): string {
+  const trimmed = branch?.trim();
+  if (!trimmed) return "";
+  return branchLabels[trimmed as Branch] ?? trimmed;
+}
 
 type SortField = "uid" | "name" | "branch" | "company" | "attendance";
 type SortDirection = "asc" | "desc";
@@ -44,8 +51,9 @@ export default function MentorAssignedStudentsPage() {
   const branchOptions = useMemo(() => {
     const branches = new Set<string>();
     students.forEach((s) => {
-      if (s.branch && s.branch.trim()) {
-        branches.add(s.branch.trim());
+      const label = formatBranchLabel(s.branch);
+      if (label) {
+        branches.add(label);
       }
     });
     return Array.from(branches).sort();
@@ -53,12 +61,13 @@ export default function MentorAssignedStudentsPage() {
 
   const filteredStudents = useMemo(() => {
     return students.filter((s) => {
+      const branchLabel = formatBranchLabel(s.branch);
       // Search filter
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
         const matchesName = (s.studentName || "").toLowerCase().includes(query);
         const matchesUid = (s.uid || "").toLowerCase().includes(query);
-        const matchesBranch = (s.branch || "").toLowerCase().includes(query);
+        const matchesBranch = branchLabel.toLowerCase().includes(query) || (s.branch || "").toLowerCase().includes(query);
         const matchesCompany = (s.company || "").toLowerCase().includes(query);
         if (!matchesName && !matchesUid && !matchesBranch && !matchesCompany) {
           return false;
@@ -66,7 +75,7 @@ export default function MentorAssignedStudentsPage() {
       }
 
       // Branch filter
-      if (selectedBranch !== "ALL" && s.branch !== selectedBranch) {
+      if (selectedBranch !== "ALL" && branchLabel !== selectedBranch) {
         return false;
       }
 
@@ -88,7 +97,7 @@ export default function MentorAssignedStudentsPage() {
           comparison = (left.studentName || "").localeCompare(right.studentName || "", undefined, { sensitivity: "base" });
           break;
         case "branch":
-          comparison = (left.branch || "").localeCompare(right.branch || "", undefined, { sensitivity: "base" });
+          comparison = formatBranchLabel(left.branch).localeCompare(formatBranchLabel(right.branch), undefined, { sensitivity: "base" });
           break;
         case "company":
           comparison = (left.company || "").localeCompare(right.company || "", undefined, { sensitivity: "base" });
@@ -155,7 +164,10 @@ export default function MentorAssignedStudentsPage() {
                 <div className="flex flex-1 flex-wrap items-center gap-3 min-w-[280px]">
                   <div className="relative flex-1 min-w-[200px]">
                     <input
+                      id="mentor-students-search"
+                      name="mentorStudentsSearch"
                       type="search"
+                      aria-label="Search assigned students"
                       value={searchTerm}
                       onChange={(e) => {
                         setSearchTerm(e.target.value);
@@ -168,6 +180,9 @@ export default function MentorAssignedStudentsPage() {
 
                   {branchOptions.length > 0 && (
                     <select
+                      id="mentor-students-branch"
+                      name="mentorStudentsBranch"
+                      aria-label="Filter by branch"
                       value={selectedBranch}
                       onChange={(e) => {
                         setSelectedBranch(e.target.value);
@@ -203,6 +218,9 @@ export default function MentorAssignedStudentsPage() {
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <span>Show</span>
                   <select
+                    id="mentor-students-page-size"
+                    name="mentorStudentsPageSize"
+                    aria-label="Students per page"
                     value={pageSize}
                     onChange={(e) => {
                       setPageSize(Number(e.target.value));
@@ -219,8 +237,60 @@ export default function MentorAssignedStudentsPage() {
                 </div>
               </div>
 
-              {/* Table */}
-              <div className="mt-4 overflow-x-auto">
+              {/* Mobile cards */}
+              <div className="mt-4 space-y-3 md:hidden">
+                {paginatedStudents.map((student) => {
+                  const branchLabel = formatBranchLabel(student.branch);
+                  return (
+                    <article
+                      key={`mobile-${student.studentUserId}`}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-sm dark:border-slate-700 dark:bg-slate-800/50"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <Link
+                            href={`/mentor/students/${student.studentUserId}`}
+                            className="font-semibold text-slate-950 hover:text-blue-700 hover:underline dark:text-slate-100"
+                          >
+                            {student.studentName || "Name unavailable"}
+                          </Link>
+                          <p className="mt-0.5 text-xs text-slate-500">UID {formatNumericUid(student.uid)}</p>
+                        </div>
+                        <Link
+                          href={`/mentor/students/${student.studentUserId}`}
+                          className="ui-button compact-btn whitespace-nowrap"
+                        >
+                          View Profile
+                        </Link>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-1 gap-1.5 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-slate-500">Branch</dt>
+                          <dd className="font-medium text-slate-700 text-right">{branchLabel || "—"}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-slate-500">Company</dt>
+                          <dd className="font-medium text-slate-700 text-right break-all">{student.company || "—"}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-slate-500">Attendance</dt>
+                          <dd className="font-semibold text-blue-700 text-right">{formatAttendanceDays(student.attendance)}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  );
+                })}
+                {paginatedStudents.length === 0 && (
+                  <div className="py-10 text-center text-sm text-slate-500">
+                    {searchTerm || selectedBranch !== "ALL"
+                      ? "No students match your search or filter criteria."
+                      : "No students are currently assigned to you."}
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="mt-4 hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[720px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -259,6 +329,7 @@ export default function MentorAssignedStudentsPage() {
                   </thead>
                   <tbody>
                     {paginatedStudents.map((student) => {
+                      const branchLabel = formatBranchLabel(student.branch);
                       return (
                         <tr
                           key={student.studentUserId}
@@ -273,7 +344,7 @@ export default function MentorAssignedStudentsPage() {
                               {student.studentName || "Name unavailable"}
                             </Link>
                           </td>
-                          <td className="p-3.5 text-slate-600">{student.branch || "—"}</td>
+                          <td className="p-3.5 text-slate-600">{branchLabel || "—"}</td>
                           <td className="p-3.5 text-slate-600">{student.company || "—"}</td>
                           <td className="p-3.5">
                             <span className="font-semibold text-blue-700">
@@ -283,7 +354,7 @@ export default function MentorAssignedStudentsPage() {
                           <td className="p-3.5 text-right">
                             <Link
                               href={`/mentor/students/${student.studentUserId}`}
-                              className="ui-button text-xs"
+                              className="ui-button compact-btn text-xs"
                             >
                               View Profile
                             </Link>

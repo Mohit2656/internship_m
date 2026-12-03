@@ -109,21 +109,23 @@ function MentorDocumentsContent() {
                     onClick={() => void choose(student)}
                     className={`student-select-btn group w-full text-left transition-all ${
                       isSelected
-                        ? "!bg-blue-50/90 !border-blue-200 !border-l-[4px] !border-l-blue-600 !text-blue-950 shadow-xs"
-                        : "!bg-white !border-slate-200 hover:!bg-slate-50 hover:!border-slate-300 !text-slate-800"
+                        ? "bg-blue-50/90 border-blue-200 border-l-[4px] border-l-blue-600 text-blue-950 shadow-xs"
+                        : "bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300 text-slate-800"
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <p
                         className={`truncate text-sm ${
-                          isSelected ? "font-bold text-blue-950" : "font-semibold text-slate-800 group-hover:text-slate-950"
+                          isSelected
+                            ? "font-bold text-blue-950 dark:text-white"
+                            : "font-semibold text-slate-800 group-hover:text-slate-950 dark:text-slate-100 dark:group-hover:text-white"
                         }`}
                       >
                         {student.name ?? "Profile incomplete"}
                       </p>
                       <p
                         className={`truncate text-xs ${
-                          isSelected ? "text-blue-700/80 font-medium" : "text-slate-500"
+                          isSelected ? "text-blue-700/80 font-medium dark:text-blue-200" : "text-slate-500 dark:text-slate-400"
                         }`}
                       >
                         {student.uid ?? `ID: ${student.userId}`}
@@ -179,7 +181,7 @@ function MentorDocumentsContent() {
                     </button>
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100/80 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200">
+                  <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
                     <span className="h-2 w-2 rounded-full bg-blue-600" />
                     Internship Documents
                   </div>

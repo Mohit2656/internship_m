@@ -159,6 +159,18 @@ class StudentAttendanceDirectoryServiceTest {
         assertThat(result.get(0).attendance().percentage()).isEqualByComparingTo("100.0");
         assertThat(result.get(0).reviewSummary().submitted()).isEqualTo(1);
         assertThat(result.get(0).reviewSummary().gpsVerified()).isEqualTo(1);
-        assertThat(result.get(0).reviewSummary().pending()).isEqualTo(1);
+        assertThat(result.get(0).reviewSummary().pending()).isZero();
+
+        AttendanceRecord pendingReview = mock(AttendanceRecord.class);
+        when(pendingReview.getStudent()).thenReturn(bismeet);
+        when(pendingReview.getInternship()).thenReturn(selectedInternship);
+        when(pendingReview.getAttendanceDate()).thenReturn(LocalDate.of(2026, 10, 20));
+        when(pendingReview.getAttendanceResult()).thenReturn(AttendanceResult.PENDING_MENTOR_REVIEW);
+        when(pendingReview.getSubmissionType()).thenReturn(AttendanceSubmissionType.PHYSICAL_CAPTURE);
+        when(records.findAllByStudentIdInOrderByAttendanceDateAscIdAsc(any())).thenReturn(List.of(verifiedPresent, pendingReview));
+
+        var withPending = service.students(principal("ADMIN"));
+        assertThat(withPending.get(0).reviewSummary().submitted()).isEqualTo(2);
+        assertThat(withPending.get(0).reviewSummary().pending()).isEqualTo(1);
     }
 }

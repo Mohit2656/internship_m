@@ -60,21 +60,33 @@ export function IndustryUpdatesPanel({
               : "View tasks assigned and feedback submitted by Industry Mentors for your assigned students."}
           </p>
         </div>
-        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+        <div
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800"
+          role="tablist"
+          aria-label="Industry mentor updates"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === "tasks"}
             onClick={() => setTab("tasks")}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-              tab === "tasks" ? "bg-white text-blue-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
+            className={`segmented-tab rounded-md px-3 py-1 text-xs font-medium transition ${
+              tab === "tasks"
+                ? "bg-white text-blue-700 font-semibold shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Tasks ({tasks.length})
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === "feedback"}
             onClick={() => setTab("feedback")}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-              tab === "feedback" ? "bg-white text-blue-700 shadow-xs" : "text-slate-600 hover:text-slate-900"
+            className={`segmented-tab rounded-md px-3 py-1 text-xs font-medium transition ${
+              tab === "feedback"
+                ? "bg-white text-blue-700 font-semibold shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Feedback ({feedback.length})

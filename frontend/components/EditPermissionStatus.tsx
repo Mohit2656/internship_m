@@ -88,7 +88,7 @@ export function MentorEditPermissionPanel({ studentId }: { studentId: number }) 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-4">
           <div>
             <p className="text-sm font-semibold text-slate-900">Current Status</p>
-            <p className="mt-0.5 text-xs text-slate-600">{permissionLabel(internshipPermission)}</p>
+            <p className="mt-0.5 text-xs text-slate-600">{permissionLabel(internshipPermission, "MENTOR")}</p>
           </div>
           {internshipPermission.status !== "NOT_REQUIRED" && (
             <button

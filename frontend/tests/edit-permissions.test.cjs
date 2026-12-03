@@ -19,6 +19,13 @@ test("student permission labels distinguish pre-start, active and locked access"
   assert.match(permissionLabel({ editable: false, status: "CONSUMED" }), /Locked/);
 });
 
+test("mentor permission labels use supervisor wording instead of student wording", () => {
+  const { permissionLabel } = loadLibrary();
+  assert.match(permissionLabel({ editable: false, status: "LOCKED" }, "MENTOR"), /until you grant access/);
+  assert.doesNotMatch(permissionLabel({ editable: false, status: "LOCKED" }, "MENTOR"), /ask your assigned mentor/);
+  assert.match(permissionLabel({ editable: true, expiresAt: "2026-11-02T10:00:00Z" }, "MENTOR"), /One edit active until/);
+});
+
 test("internship details page enforces mentor edit permission locking", () => {
   const panel = fs.readFileSync(path.join(__dirname, "../components/InternshipDetailsPanel.tsx"), "utf8");
   const mentorStudent = fs.readFileSync(path.join(__dirname, "../app/mentor/students/[id]/page.tsx"), "utf8");
