@@ -29,8 +29,9 @@ public class AdminMonthlyProgressController {
     }
 
     @GetMapping("/{reportId}/photo")
-    public ResponseEntity<?> photo(@PathVariable Long reportId) {
-        return MonthlyProgressDownloads.response(service.adminPhoto(reportId), true);
+    public ResponseEntity<?> photo(@PathVariable Long reportId,
+            @RequestParam(defaultValue = "false") boolean download) {
+        return MonthlyProgressDownloads.response(service.adminPhoto(reportId), !download);
     }
 
     @GetMapping("/{reportId}/pdf")

@@ -7,7 +7,7 @@ function harness(file, name, api, { props = {}, imports: overrides = {} } = {}) 
   const states = [], effects = [], paths = []; let cursor = 0;
   const hooks = { useState(initial) { const i = cursor++; if (!(i in states)) states[i] = initial; return [states[i], value => { states[i] = typeof value === "function" ? value(states[i]) : value; }]; }, useRef(initial) { return { current: initial }; }, useEffect(effect) { if (!effects.length) effects.push(effect); } };
   const m = { exports: {} };
-  const imports = { react: hooks, "@/lib/api": { api }, "next/navigation": { useRouter: () => ({ push: url => paths.push(url) }), usePathname: () => props.role === "MENTOR" ? "/mentor/notifications" : "/student/notifications" }, "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) }, "@/components/AppFrame": { AppFrame: () => null }, "@/components/ProtectedRoute": { ProtectedRoute: () => null }, "@/lib/monthly-progress": { formatDateTime: value => value }, "@/lib/notifications": { NOTIFICATIONS_CHANGED: "changed", syncNotificationCount() {} }, ...overrides };
+  const imports = { react: hooks, "@/lib/api": { api }, "next/navigation": { useRouter: () => ({ push: url => paths.push(url) }), usePathname: () => props.role === "MENTOR" ? "/mentor/notifications" : "/student/notifications" }, "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) }, "@/components/AppFrame": { AppFrame: () => null }, "@/components/ProtectedRoute": { ProtectedRoute: () => null }, "@/lib/monthly-progress": { formatDateTime: value => value }, "@/lib/notifications": { NOTIFICATIONS_CHANGED: "changed", syncNotificationCount() {}, notificationRolePath: role => role === "INDUSTRY_MENTOR" ? "/industry-mentor" : `/${role.toLowerCase()}` }, ...overrides };
   new Function("require", "module", "exports", ts.transpileModule(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(key => imports[key] || require(key), m, m.exports);
   function tree() { cursor = 0; return m.exports[name](props); }
   function find(node, label) { if (!node || typeof node !== "object") return; if (node.type === "button" && node.props.children === label) return node; for (const child of React.Children.toArray(node.props?.children)) { const result = find(child, label); if (result) return result; } }
@@ -22,6 +22,7 @@ test("exact rejection reason is visible and opening marks the selected notificat
   assert.match(h.html(), /Explain your actual contribution &lt;script&gt;/); assert.match(h.html(), /Faculty A/); assert.match(h.html(), /Unread/);
   h.button("Open report").props.onClick(); await flush();
   assert.deepEqual(calls, ["/student/notifications/12/read"]); assert.deepEqual(h.paths, ["/student/monthly-progress#report-7"]); cleanup();
+  assert.doesNotMatch(h.html(), /Month 2 rejected/);
 });
 test("Internship 2 progress notification preserves its selected internship and report target", async t => {
   browser(t); const calls = [];
@@ -64,12 +65,13 @@ test("published opportunity shows publication details and opens its exact detail
   assert.deepEqual(calls, ["/student/notifications/13/read"]); assert.deepEqual(h.paths, ["/student/opportunities/42"]); cleanup();
 });
 
-test("opening a read opportunity keeps its read timestamp and skips another update", async t => {
+test("a legacy read notification is removed locally without another update", async t => {
   browser(t); const calls = [];
   const opportunity = { ...item, type: "OPPORTUNITY_PUBLISHED", readAt: "2026-10-22T08:00:00Z", actionUrl: "/student/opportunities/42" };
   const h = harness("components/NotificationsContent.tsx", "NotificationsContent", { async get() { return { data: { content: [opportunity], totalPages: 1, unreadCount: 0 } }; }, async patch(url) { calls.push(url); } });
   const cleanup = await h.mount(); h.button("View opportunity").props.onClick(); await flush();
   assert.deepEqual(calls, []); assert.deepEqual(h.paths, ["/student/opportunities/42"]); cleanup();
+  assert.doesNotMatch(h.html(), /Software internship/);
 });
 
 test("badge refreshes after read actions and removes the count at zero", async t => {
@@ -131,7 +133,7 @@ test("mentor badge polls and refreshes on focus and read changes, then cleans up
   const cleanup = await h.mount();
   assert.match(h.html(), /href="\/mentor\/notifications"/); assert.match(h.html(), /aria-current="page"/);
   count = 2; poll(); await flush(); assert.match(h.html(), /2 unread notifications/);
-  count = 3; events.get("focus")(); await flush(); assert.match(h.html(), /3 unread notifications/);
+  count = 3; events.get("changed")(); await flush(); assert.match(h.html(), /3 unread notifications/);
   count = 0; events.get("changed")(); await flush(); assert.doesNotMatch(h.html(), /notification-badge/);
   assert.deepEqual(calls, Array(4).fill("/mentor/notifications/unread-count"));
   cleanup(); assert.equal(cleared, 4); assert.equal(events.size, 0);
@@ -167,7 +169,10 @@ test("app navigation enables notification bell for IIIC, mentors and students", 
       "@/components/StudentSidebar": { StudentSidebar: () => null },
       "@/components/AdminSidebar": { AdminSidebar: () => null },
       "@/components/MentorSidebar": { MentorSidebar: () => null },
+      "@/components/IndustryMentorSidebar": { IndustryMentorSidebar: () => null },
+      "@/components/LoginNotificationModal": { LoginNotificationModal: () => null },
       "@/components/SettingsDropdown": { SettingsDropdown: () => null },
+      "@/lib/navigation": { trackRoute() {} },
     } });
     assert.ok(h.html().includes(`data-notification-role="${role}"`));
   }
@@ -221,7 +226,7 @@ test("student inbox displays separate mentor and IIIC approval cards with their 
   cleanup();
 });
 
-test("opening each student approval marks only its own notification read and preserves the other unread approval", async t => {
+test("opening each student approval removes it while preserving the other unread approval", async t => {
   browser(t);
   let poll;
   global.window.setInterval = callback => { poll = callback; return 1; };
@@ -229,7 +234,7 @@ test("opening each student approval marks only its own notification read and pre
   const h = harness("components/NotificationsContent.tsx", "NotificationsContent", {
     async get(url) {
       requests.push(url);
-      return { data: { content: content.map(notice => ({ ...notice })), page: 0, totalPages: 1,
+      return { data: { content: content.filter(notice => !notice.readAt).map(notice => ({ ...notice })), page: 0, totalPages: 1,
         unreadCount: content.filter(notice => !notice.readAt).length } };
     },
     async patch(url) {
@@ -247,9 +252,9 @@ test("opening each student approval marks only its own notification read and pre
   assert.deepEqual(h.paths, ["/student/internship/details"]);
   poll(); await flush();
   cards = nodes(h.tree()).filter(node => node.type === "article");
+  assert.equal(cards.length, 1);
   assert.match(renderToStaticMarkup(cards[0]), />Unread</);
-  assert.match(renderToStaticMarkup(cards[1]), />Read</);
-  assert.doesNotMatch(renderToStaticMarkup(cards[1]), /Mark as read/);
+  assert.match(renderToStaticMarkup(cards[0]), /Faculty mentor approval/);
   assert.match(h.html(), />1 unread</);
 
   cardButton(cards[0], "View internship").props.onClick(); await flush();
@@ -257,13 +262,10 @@ test("opening each student approval marks only its own notification read and pre
   assert.deepEqual(h.paths, ["/student/internship/details", "/student/internship/details"]);
   poll(); await flush();
   cards = nodes(h.tree()).filter(node => node.type === "article");
-  for (const card of cards) assert.match(renderToStaticMarkup(card), />Read</);
+  assert.equal(cards.length, 0);
+  assert.match(h.html(), /No notifications yet/);
   assert.match(h.html(), />0 unread</);
   assert.equal(h.button("Mark all as read").props.disabled, true);
-
-  cardButton(cards[1], "View internship").props.onClick(); await flush();
-  assert.equal(updates.length, 2, "Opening an already read approval must not repeat the read update");
-  assert.equal(h.paths.at(-1), "/student/internship/details");
   assert.deepEqual(requests, Array(3).fill("/student/notifications"));
   cleanup();
 });
@@ -298,4 +300,29 @@ test("IIIC dashboard activity uses backend timestamps and limits recent entries"
   assert.ok(h.html().includes('href="/admin/students/1#resume-analysis"'));
   assert.match(h.html(), /dateTime="2026-10-22T07:00:00Z"/i);
   cleanup();
+});
+
+test("industry mentor empty notifications omit the opportunities action", async t => {
+  browser(t);
+  const h = harness("components/NotificationsContent.tsx", "NotificationsContent", {
+    async get() { return { data: { content: [], page: 0, totalPages: 0, totalElements: 0, unreadCount: 0 } }; },
+  }, { props: { role: "INDUSTRY_MENTOR" } });
+  const cleanup = await h.mount();
+  assert.match(h.html(), /Direct messages, feedback acknowledgements, and responses will appear here/);
+  assert.doesNotMatch(h.html(), /Browse opportunities/);
+  cleanup();
+});
+
+test("industry mentor navigation separates feedback and direct messages", () => {
+  const sidebar = fs.readFileSync(path.join(__dirname, "..", "components/IndustryMentorSidebar.tsx"), "utf8");
+  const feedback = fs.readFileSync(path.join(__dirname, "..", "app/industry-mentor/feedback/page.tsx"), "utf8");
+  const directMessages = fs.readFileSync(path.join(__dirname, "..", "app/industry-mentor/direct-messages/page.tsx"), "utf8");
+
+  assert.match(sidebar, /href: "\/industry-mentor\/feedback", label: "Feedback"/);
+  assert.match(sidebar, /href: "\/industry-mentor\/direct-messages", label: "Direct Messages"/);
+  assert.doesNotMatch(sidebar, /industry-mentor\/communication|label: "Communication"/);
+  assert.doesNotMatch(feedback, /Direct Messages|direct-messages/);
+  assert.match(directMessages, /Direct Messages/);
+  assert.match(directMessages, /api\.get<IndustryMentorDirectMessage\[]>\(\s*"\/industry-mentor\/direct-messages"/);
+  assert.equal(fs.existsSync(path.join(__dirname, "..", "app/industry-mentor/communication/page.tsx")), false);
 });

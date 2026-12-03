@@ -30,7 +30,10 @@ public class StudentMonthlyProgressController {
         return ResponseEntity.ok(service.resubmit(principal,reportId,revision,workDescription,photo,reportPdf));
     }
     @GetMapping("/{reportId}") public MonthlyProgressReportResponse report(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long reportId) { return service.ownReport(principal, reportId); }
-    @GetMapping("/{reportId}/photo") public ResponseEntity<?> photo(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long reportId) { return MonthlyProgressDownloads.response(service.ownPhoto(principal, reportId), true); }
+    @GetMapping("/{reportId}/photo") public ResponseEntity<?> photo(@AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long reportId, @RequestParam(defaultValue="false") boolean download) {
+        return MonthlyProgressDownloads.response(service.ownPhoto(principal, reportId), !download);
+    }
     @GetMapping("/{reportId}/pdf") public ResponseEntity<?> pdf(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long reportId) { return MonthlyProgressDownloads.response(service.ownPdf(principal, reportId), false); }
     @GetMapping("/{reportId}/attachment") public ResponseEntity<?> attachment(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long reportId,
             @RequestParam(defaultValue="false") boolean download) { return MonthlyProgressDownloads.response(service.ownAttachment(principal,reportId),!download); }

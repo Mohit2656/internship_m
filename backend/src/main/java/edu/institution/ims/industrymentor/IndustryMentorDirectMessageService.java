@@ -165,7 +165,7 @@ public class IndustryMentorDirectMessageService {
                     "INDUSTRY_DIRECT_MESSAGE",
                     "New message from III Cell Incharge",
                     saved.getMessageText(),
-                    "/industry-mentor/feedback?tab=direct-messages",
+                    "/industry-mentor/direct-messages",
                     saved.getCreatedAt()
             );
         }

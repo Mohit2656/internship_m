@@ -6,21 +6,13 @@ import FeedbackAcknowledgementSummary from "@/components/FeedbackAcknowledgement
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { api } from "@/lib/api";
 import {
-  IndustryMentorDirectMessage,
   IndustryMentorFeedback,
   IndustryMentorStudentRow,
 } from "@/lib/industry-mentor-accounts";
 
-type FeedbackTab = "student-feedback" | "direct-messages";
-
 export default function IndustryMentorFeedbackPage() {
-  const [activeTab, setActiveTab] = useState<FeedbackTab>("student-feedback");
   const [students, setStudents] = useState<IndustryMentorStudentRow[]>([]);
   const [feedback, setFeedback] = useState<IndustryMentorFeedback[]>([]);
-  const [directMessages, setDirectMessages] = useState<IndustryMentorDirectMessage[]>([]);
-  const [dmText, setDmText] = useState("");
-  const [sendingDm, setSendingDm] = useState(false);
-  const [ackingDmId, setAckingDmId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -37,14 +29,12 @@ export default function IndustryMentorFeedbackPage() {
 
   const load = useCallback(async () => {
     try {
-      const [studentsRes, feedbackRes, dmRes] = await Promise.all([
+      const [studentsRes, feedbackRes] = await Promise.all([
         api.get<IndustryMentorStudentRow[]>("/industry-mentor/students"),
         api.get<IndustryMentorFeedback[]>("/industry-mentor/feedback"),
-        api.get<IndustryMentorDirectMessage[]>("/industry-mentor/direct-messages"),
       ]);
       setStudents(studentsRes.data);
       setFeedback(feedbackRes.data);
-      setDirectMessages(dmRes.data);
     } catch {
       setError("Unable to load student feedback.");
     } finally {
@@ -53,38 +43,8 @@ export default function IndustryMentorFeedbackPage() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("tab") === "direct-messages") {
-        setActiveTab("direct-messages");
-      }
-    }
     void load();
   }, [load]);
-
-  const markDirectMessagesRead = useCallback(async () => {
-    try {
-      await api.post("/industry-mentor/direct-messages/mark-read");
-      setDirectMessages((prev) =>
-        prev.map((m) =>
-          m.senderRole === "ADMIN" && !m.read
-            ? { ...m, read: true, readAt: new Date().toISOString() }
-            : m
-        )
-      );
-    } catch {
-      // non-fatal
-    }
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === "direct-messages") {
-      const hasUnread = directMessages.some((m) => m.senderRole === "ADMIN" && !m.read);
-      if (hasUnread) {
-        void markDirectMessagesRead();
-      }
-    }
-  }, [activeTab, directMessages, markDirectMessagesRead]);
 
   function toggleStudent(studentUserId: number) {
     setError("");
@@ -118,47 +78,6 @@ export default function IndustryMentorFeedbackPage() {
     }
   }
 
-  async function sendDirectMessage(event: FormEvent) {
-    event.preventDefault();
-    const text = dmText.trim();
-    if (!text) return;
-    setSendingDm(true);
-    setError("");
-    setNotice("");
-    try {
-      const { data } = await api.post<IndustryMentorDirectMessage>(
-        "/industry-mentor/direct-messages",
-        { messageText: text }
-      );
-      setDirectMessages((prev) => [...prev, data]);
-      setDmText("");
-      setNotice("Message sent to III Cell Incharge.");
-    } catch {
-      setError("Could not send direct message.");
-    } finally {
-      setSendingDm(false);
-    }
-  }
-
-  async function acknowledgeDirectMessage(messageId: number) {
-    setAckingDmId(messageId);
-    setError("");
-    try {
-      const { data } = await api.post<IndustryMentorDirectMessage>(
-        `/industry-mentor/direct-messages/${messageId}/acknowledge`
-      );
-      setDirectMessages((prev) => prev.map((m) => (m.id === messageId ? data : m)));
-    } catch {
-      setError("Could not acknowledge message.");
-    } finally {
-      setAckingDmId(null);
-    }
-  }
-
-  const unreadDmCount = directMessages.filter(
-    (m) => m.senderRole === "ADMIN" && !m.read
-  ).length;
-
   return (
     <ProtectedRoute role="INDUSTRY_MENTOR">
       <AppFrame>
@@ -184,33 +103,6 @@ export default function IndustryMentorFeedbackPage() {
             </div>
           )}
 
-          <div className="mt-6 inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/70" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "student-feedback"}
-              onClick={() => setActiveTab("student-feedback")}
-              className="px-4 py-2 text-xs font-semibold"
-            >
-              Student Feedback
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "direct-messages"}
-              onClick={() => setActiveTab("direct-messages")}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
-            >
-              <span>Direct Messages ({directMessages.length})</span>
-              {unreadDmCount > 0 && (
-                <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {unreadDmCount} unread
-                </span>
-              )}
-            </button>
-          </div>
-
-          {activeTab === "student-feedback" && (
           <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-slate-950">Assigned Students</h2>
@@ -254,48 +146,7 @@ export default function IndustryMentorFeedbackPage() {
                       const activeInternshipFeedback = studentFeedback.filter(
                         (f) => (f.internshipNumber ?? 1) === activeInternshipNumber
                       );
-                      async function sendDirectMessage(event: FormEvent) {
-    event.preventDefault();
-    const text = dmText.trim();
-    if (!text) return;
-    setSendingDm(true);
-    setError("");
-    setNotice("");
-    try {
-      const { data } = await api.post<IndustryMentorDirectMessage>(
-        "/industry-mentor/direct-messages",
-        { messageText: text }
-      );
-      setDirectMessages((prev) => [...prev, data]);
-      setDmText("");
-      setNotice("Message sent to III Cell Incharge.");
-    } catch {
-      setError("Could not send direct message.");
-    } finally {
-      setSendingDm(false);
-    }
-  }
-
-  async function acknowledgeDirectMessage(messageId: number) {
-    setAckingDmId(messageId);
-    setError("");
-    try {
-      const { data } = await api.post<IndustryMentorDirectMessage>(
-        `/industry-mentor/direct-messages/${messageId}/acknowledge`
-      );
-      setDirectMessages((prev) => prev.map((m) => (m.id === messageId ? data : m)));
-    } catch {
-      setError("Could not acknowledge message.");
-    } finally {
-      setAckingDmId(null);
-    }
-  }
-
-  const unreadDmCount = directMessages.filter(
-    (m) => m.senderRole === "ADMIN" && !m.read
-  ).length;
-
-  return (
+                      return (
                         <Fragment key={stu.userId}>
                           <tr
                             onClick={() => toggleStudent(stu.userId)}
@@ -342,48 +193,7 @@ export default function IndustryMentorFeedbackPage() {
                                         {studentInternships.map((intern) => {
                                           const isSelected =
                                             intern.internshipNumber === activeInternshipNumber;
-                                          async function sendDirectMessage(event: FormEvent) {
-    event.preventDefault();
-    const text = dmText.trim();
-    if (!text) return;
-    setSendingDm(true);
-    setError("");
-    setNotice("");
-    try {
-      const { data } = await api.post<IndustryMentorDirectMessage>(
-        "/industry-mentor/direct-messages",
-        { messageText: text }
-      );
-      setDirectMessages((prev) => [...prev, data]);
-      setDmText("");
-      setNotice("Message sent to III Cell Incharge.");
-    } catch {
-      setError("Could not send direct message.");
-    } finally {
-      setSendingDm(false);
-    }
-  }
-
-  async function acknowledgeDirectMessage(messageId: number) {
-    setAckingDmId(messageId);
-    setError("");
-    try {
-      const { data } = await api.post<IndustryMentorDirectMessage>(
-        `/industry-mentor/direct-messages/${messageId}/acknowledge`
-      );
-      setDirectMessages((prev) => prev.map((m) => (m.id === messageId ? data : m)));
-    } catch {
-      setError("Could not acknowledge message.");
-    } finally {
-      setAckingDmId(null);
-    }
-  }
-
-  const unreadDmCount = directMessages.filter(
-    (m) => m.senderRole === "ADMIN" && !m.read
-  ).length;
-
-  return (
+                                          return (
                                             <button
                                               key={intern.internshipNumber}
                                               type="button"
@@ -572,104 +382,6 @@ export default function IndustryMentorFeedbackPage() {
               </div>
             )}
           </section>
-          )}
-
-          {activeTab === "direct-messages" && (
-            <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-950">
-                    Direct Messages with III Cell Incharge
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Send messages directly to the III Cell Incharge without selecting any student. Only you and the III Cell Incharge can view this conversation.
-                  </p>
-                </div>
-                <span className="text-xs font-medium text-slate-500">
-                  {directMessages.length} message{directMessages.length === 1 ? "" : "s"}
-                </span>
-              </div>
-
-              <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                {loading ? (
-                  <p className="text-xs text-slate-500">Loading messages…</p>
-                ) : directMessages.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    No messages yet. Start a direct conversation with the III Cell Incharge below.
-                  </p>
-                ) : (
-                  directMessages.map((msg) => {
-                    const isSelf = msg.senderRole === "INDUSTRY_MENTOR";
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`rounded-xl border p-3.5 text-xs ${
-                          isSelf
-                            ? "border-blue-200 bg-white"
-                            : "border-purple-200 bg-purple-50/60"
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-900">
-                            {isSelf ? `${msg.senderName} (You)` : msg.senderName}
-                            <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                              {isSelf ? "Industry Mentor" : "III Cell Incharge"}
-                            </span>
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            {new Date(msg.createdAt).toLocaleString()}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-800">
-                          {msg.messageText}
-                        </p>
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
-                          {msg.read ? (
-                            <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                              Seen
-                              {msg.readAt
-                                ? ` · ${new Date(msg.readAt).toLocaleString()}`
-                                : ""}
-                            </span>
-                          ) : (
-                            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                              {isSelf ? "Not seen yet" : "Unread"}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <form onSubmit={(e) => void sendDirectMessage(e)} className="mt-4 space-y-3">
-                <label className="block">
-                  <span className="mb-1 block text-xs font-semibold text-slate-700">
-                    Message to III Cell Incharge
-                  </span>
-                  <textarea
-                    required
-                    rows={3}
-                    maxLength={2000}
-                    value={dmText}
-                    onChange={(e) => setDmText(e.target.value)}
-                    placeholder="Write a direct message to the III Cell Incharge..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                </label>
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={sendingDm || !dmText.trim()}
-                    className="rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-                  >
-                    {sendingDm ? "Sending…" : "Send Message"}
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
         </main>
       </AppFrame>
     </ProtectedRoute>

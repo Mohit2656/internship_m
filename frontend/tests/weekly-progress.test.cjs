@@ -18,6 +18,7 @@ const week = (status = 'AVAILABLE') => ({ id: 12, internshipId: 2, studentUserId
   companyName: 'Existing Company', weekNumber: 1, periodStart: '2026-10-01', periodEnd: '2026-10-07', active: true,
   status, submissionStatus: status === 'AVAILABLE' ? 'NOT_SUBMITTED' : 'SUBMITTED', revision: status === 'AVAILABLE' ? 0 : 1,
   workDescription: status === 'AVAILABLE' ? null : 'Original work', submittedAt: null, reviewedAt: null,
+  photo1OriginalName: status === 'AVAILABLE' ? null : 'work1.jpg', photo2OriginalName: status === 'AVAILABLE' ? null : 'work2.png',
   rejectionReason: status === 'REJECTED' ? 'Explain outcome' : null, attendanceSubmitted: 4, attendancePresent: 4, attendanceGpsVerified: 3, history: [] });
 function harness(scope, rows, post) {
   const slots = { 0: rows, 2: false }; let cursor = 0;
@@ -56,6 +57,9 @@ test('student sees periods, truthful attendance summaries, and submits a report 
   assert.match(h.html(), /4 submitted · 4 present · 3 GPS verified/);
   h.button('Submit Weekly Report').props.onClick();
   h.nodes('textarea')[0].props.onChange({ target: { value: '  Built reporting endpoints  ' } });
+  const photoInputs = h.nodes('input').filter(input => input.props.type === 'file' && /image/.test(input.props.accept ?? ''));
+  photoInputs[0].props.onChange({ target: { files: [Object.assign(new Blob(['photo 1']), { name: 'one.jpg' })] } });
+  photoInputs[1].props.onChange({ target: { files: [Object.assign(new Blob(['photo 2']), { name: 'two.png' })] } });
   h.nodes('form')[0].props.onSubmit({ preventDefault() {} }); await flush();
   assert.equal(request.url, '/student/weekly-progress/12'); assert.equal(request.body.get('workDescription'), 'Built reporting endpoints'); assert.equal(request.body.get('revision'), null);
   assert.equal(h.slots[0][0].status, 'PENDING_MENTOR_REVIEW'); assert.match(h.html(), /submitted to your faculty mentor for review/);
@@ -81,12 +85,13 @@ test('mentor review requires rejection reason, submits revision, and handles app
 });
 test('admin monitors without review actions; upcoming and archived weeks cannot be submitted', () => {
   const admin = harness('admin', [week('PENDING_MENTOR_REVIEW')]); assert.equal(admin.button('Approve'), undefined); assert.equal(admin.button('Reject'), undefined);
+  assert.ok(admin.button('Download Photo 1')); assert.ok(admin.button('Download Photo 2'));
   for (const status of ['UPCOMING', 'ARCHIVED', 'APPROVED', 'PENDING_MENTOR_REVIEW']) assert.equal(harness('student', [{ ...week(status), active: status !== 'ARCHIVED' }]).button('Submit Weekly Report'), undefined);
   assert.deepEqual(weekly.groupWeeklyStudents([week(), { ...week(), id: 13 }, { ...week(), id: 14, studentUserId: 8 }]).map(([id, rows]) => [id, rows.length]), [[7, 2], [8, 1]]);
 });
 test('legacy date-review warnings identify the student while other weekly records remain available', () => {
   const h = harness('admin', [week()]);
-  h.slots[12] = [{ internshipId: 99, studentUserId: 9, studentName: 'Legacy Student', message: 'Weekly records need an internship date review: duration exceeds 520 weeks. Existing internship records are preserved.' }];
+  h.slots[14] = [{ internshipId: 99, studentUserId: 9, studentName: 'Legacy Student', message: 'Weekly records need an internship date review: duration exceeds 520 weeks. Existing internship records are preserved.' }];
   assert.match(h.html(), /Legacy Student/); assert.match(h.html(), /520 weeks/); assert.match(h.html(), /Existing Company/);
   assert.match(h.html(), /href="\/admin\/students\/9"/);
 });

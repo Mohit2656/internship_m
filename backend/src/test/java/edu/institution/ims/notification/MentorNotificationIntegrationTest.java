@@ -172,7 +172,8 @@ class MentorNotificationIntegrationTest {
                 .andExpect(status().isNotFound());
         for (int i = 0; i < 2; i++) mvc.perform(patch("/api/v1/mentor/notifications/{id}/read", id).with(user(principal(mentor))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unreadCount").value(0));
-        assertThat(notifications.list(principal(mentor), 0).content().get(0).readAt()).isNotNull();
+        assertThat(notifications.list(principal(mentor), 0).content()).isEmpty();
+        assertThat(jdbc.queryForObject("select read_at is not null from mentor_notifications where id=?", Boolean.class, id)).isTrue();
         mvc.perform(patch("/api/v1/mentor/notifications/read-all").with(user(principal(otherMentor))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.unreadCount").value(0));
     }

@@ -790,7 +790,9 @@ class IndustryMentorAccountIntegrationTest {
                 .andExpect(jsonPath("$.content[?(@.type == 'INDUSTRY_DIRECT_MESSAGE')]").isNotEmpty());
         mvc.perform(get("/api/v1/industry-mentor/notifications").cookie(im1Cookie))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[?(@.type == 'INDUSTRY_DIRECT_MESSAGE')]").isNotEmpty());
+                .andExpect(jsonPath("$.content[?(@.type == 'INDUSTRY_DIRECT_MESSAGE')]").isNotEmpty())
+                .andExpect(jsonPath("$.content[?(@.type == 'INDUSTRY_DIRECT_MESSAGE')].actionUrl")
+                        .value(org.hamcrest.Matchers.hasItem("/industry-mentor/direct-messages")));
 
         // Mark-read works for both roles
         mvc.perform(post("/api/v1/admin/industry-updates/direct-messages/" + im1UserId + "/mark-read")
